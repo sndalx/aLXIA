@@ -28,3 +28,4 @@ Plantilla: [PLANTILLA_ADR.md](./PLANTILLA_ADR.md).
 | [0005](./ADR-0005-pdf-hojas-de-calculo-e-imagenes.md) | La habilidad de ficheros lee PDF, hojas de cálculo e imágenes | Aceptado |
 | [0006](./ADR-0006-word-y-busqueda-en-documentos.md) | La habilidad de ficheros lee Word y busca dentro de PDF, Excel y Word | Aceptado |
 | [0007](./ADR-0007-paginas-de-pdf-como-imagen.md) | Las páginas escaneadas de un PDF se leen con el modelo de visión | Aceptado |
+| [0008](./ADR-0008-habilidad-de-base-de-datos.md) | Cómo consulta PostgreSQL la habilidad de base de datos | Propuesto |

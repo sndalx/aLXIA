@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/aLX.IA/aLX.IA.csproj" />
+    <Project Path="src/aLX.IA.Database/aLX.IA.Database.csproj" />
     <Project Path="src/aLX.IA.Files/aLX.IA.Files.csproj" />
     <Project Path="src/aLX.IA.Mcp/aLX.IA.Mcp.csproj" />
   </Folder>
@@ -9,6 +10,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/aLX.IA.Tests/aLX.IA.Tests.csproj" />
+    <Project Path="tests/aLX.IA.Database.Tests/aLX.IA.Database.Tests.csproj" />
     <Project Path="tests/aLX.IA.Files.Tests/aLX.IA.Files.Tests.csproj" />
   </Folder>
 </Solution>

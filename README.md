@@ -13,7 +13,8 @@ Las decisiones de diseño están en [docs/adr](docs/adr/README.md).
 | `src/aLX.IA` | Catálogo de herramientas, tubería de invocación, política y auditoría | Hecho |
 | `src/aLX.IA.Mcp` | Publica el catálogo como herramientas MCP | Hecho el adaptador; falta el servidor stdio |
 | `src/aLX.IA.Files` | Habilidad de ficheros: listar, leer y buscar texto (también dentro de PDF, Excel y Word), y leer PDF (también escaneados, con un modelo con visión), Excel, Word e imágenes, en raíces permitidas | Hecho |
-| `aLX.IA.Database`, `.Ssh`, `.Http` | Las otras tres habilidades de la v1 | Pendiente |
+| `src/aLX.IA.Database` | Habilidad de PostgreSQL: listar y describir tablas y ejecutar consultas de solo lectura | Hecho, pendiente de probar contra el VPS |
+| `aLX.IA.Ssh`, `.Http` | Las otras dos habilidades de la v1 | Pendiente |
 | `samples/aLX.IA.Console` | Anfitrión de prueba con Ollama y Claude | Hecho, con la habilidad de ficheros |
 
 ## Cómo se escribe una habilidad
@@ -86,3 +87,20 @@ omitido en una llamada concreta (`includeIgnored`). Aparte, los nombres sensible
 claves) quedan fuera siempre, por seguridad.
 
 Cada llamada queda en `%LOCALAPPDATA%\aLXIA\audit.jsonl`, una línea JSON por llamada.
+
+### Bases de datos
+
+La cadena de conexión nunca va en un fichero: se guarda en una variable de entorno, y en la
+configuración solo va su nombre.
+
+```json
+{ "Database": { "Targets": { "vps": { "ConnectionStringVariable": "ALXIA_PG_VPS", "Description": "Base de pruebas del VPS" } } } }
+```
+
+```powershell
+$env:ALXIA_PG_VPS = "Host=mi-vps;Database=gmao;Username=alxia_lector;Password=..."
+```
+
+El usuario debería ser un rol que solo pueda leer: el script está en
+[`docs/sql/rol-solo-lectura.sql`](docs/sql/rol-solo-lectura.sql). Las pruebas de integración usan la
+variable `ALXIA_TEST_PG` con la misma forma; sin ella se omiten.

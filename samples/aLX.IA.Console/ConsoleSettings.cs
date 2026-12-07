@@ -14,6 +14,8 @@ public sealed class ConsoleSettings
     public string AuditPath { get; set; } = "%LOCALAPPDATA%/aLXIA/audit.jsonl";
 
     public FilesSettings Files { get; set; } = new();
+
+    public DatabaseSettings Database { get; set; } = new();
 }
 
 public sealed class OllamaSettings
@@ -48,4 +50,20 @@ public sealed class FileTargetSettings
 
     /// <summary>Replaces the ignored names for this target only. Empty ignores nothing.</summary>
     public List<string>? IgnoredNames { get; set; }
+}
+
+public sealed class DatabaseSettings
+{
+    public Dictionary<string, DatabaseTargetSettings> Targets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class DatabaseTargetSettings
+{
+    /// <summary>
+    /// Environment variable that holds the connection string. The connection string itself never
+    /// goes in a settings file.
+    /// </summary>
+    public string ConnectionStringVariable { get; set; } = "";
+
+    public string? Description { get; set; }
 }
