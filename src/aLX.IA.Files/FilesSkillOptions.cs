@@ -32,14 +32,12 @@ public sealed class FilesSkillOptions
     ];
 
     /// <summary>
-    /// Names left out of listings, trees and searches because they are noise for a model (build
-    /// output, caches). Unlike <see cref="DeniedNames"/>, they can still be opened by exact path,
-    /// and a call can include them with <c>includeIgnored</c>. A target can replace this list.
+    /// Names left out of listings, trees and searches, as the user configures them. Empty by
+    /// default: the skill makes no assumption about what a folder contains. Unlike
+    /// <see cref="DeniedNames"/>, ignored names can still be opened by exact path, and a call can
+    /// include them with <c>includeIgnored</c>. A target can replace this list.
     /// </summary>
-    public List<string> IgnoredNames { get; } =
-    [
-        "bin", "obj", "node_modules", "packages", "TestResults", ".vs", ".idea", ".vscode", "__pycache__",
-    ];
+    public List<string> IgnoredNames { get; } = [];
 
     /// <summary>Most file paths one <c>file_tree</c> call lists. The counts cover every file scanned.</summary>
     public int MaxTreeFiles { get; set; } = 300;

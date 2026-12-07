@@ -1,6 +1,7 @@
 namespace aLX.IA.Files;
 
-public sealed record FileTargetInfo(string Target, string? Description);
+/// <param name="IgnoredNames">Names this target leaves out unless a call asks for them, or null if none.</param>
+public sealed record FileTargetInfo(string Target, string? Description, IReadOnlyList<string>? IgnoredNames = null);
 
 public sealed record FileTargetList(IReadOnlyList<FileTargetInfo> Targets);
 

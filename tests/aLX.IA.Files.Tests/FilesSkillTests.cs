@@ -71,7 +71,7 @@ public sealed class FilesSkillTests : IDisposable
     {
         var listing = _skill.List("docs");
 
-        Assert.Equal(["docs", "imagen.bin", "README.md"], listing.Entries.Select(e => e.Name));
+        Assert.Equal(["bin", "docs", "imagen.bin", "README.md"], listing.Entries.Select(e => e.Name));
         Assert.Equal("dir", listing.Entries[0].Type);
         Assert.False(listing.Truncated);
         Assert.Equal("", listing.Path);
@@ -152,9 +152,9 @@ public sealed class FilesSkillTests : IDisposable
         var result = await _skill.SearchAsync("docs", "bomba", cancellationToken: Ct);
 
         Assert.Equal(
-            [("docs/sub/notas.txt", 2), ("docs/sub/otras.md", 1)],
+            [("bin/salida.txt", 1), ("docs/sub/notas.txt", 2), ("docs/sub/otras.md", 1)],
             result.Matches.Select(m => (m.Path, m.Line)));
-        Assert.Equal("La BOMBA-12 vibra", result.Matches[0].Text);
+        Assert.Equal("La BOMBA-12 vibra", result.Matches[1].Text);
         Assert.False(result.Truncated);
     }
 
@@ -176,11 +176,11 @@ public sealed class FilesSkillTests : IDisposable
         var tree = _skill.Tree("docs");
 
         Assert.Equal(
-            ["imagen.bin", "README.md", "docs/manual.md", "docs/sub/notas.txt", "docs/sub/otras.md"],
+            ["imagen.bin", "README.md", "bin/salida.txt", "docs/manual.md", "docs/sub/notas.txt", "docs/sub/otras.md"],
             tree.Files);
-        Assert.Equal(5, tree.FileCount);
+        Assert.Equal(6, tree.FileCount);
         Assert.Equal(
-            [(".md", 3), (".bin", 1), (".txt", 1)],
+            [(".md", 3), (".txt", 2), (".bin", 1)],
             tree.Extensions.Select(e => (e.Extension, e.Files)));
         Assert.False(tree.Truncated);
         Assert.True(tree.ScanComplete);
@@ -192,21 +192,31 @@ public sealed class FilesSkillTests : IDisposable
     }
 
     [Fact]
-    public async Task Ignored_names_can_be_included_per_call_or_dropped_per_target()
+    public async Task Nothing_is_ignored_unless_configured_and_a_call_can_still_include_it()
     {
-        Assert.Contains("bin/salida.txt", _skill.Tree("docs", includeIgnored: true).Files);
-        Assert.Contains(_skill.List("docs", includeIgnored: true).Entries, e => e.Name == "bin");
+        Assert.Null(Assert.Single(_skill.ListTargets().Targets).IgnoredNames);
 
-        var withBin = await _skill.SearchAsync("docs", "compilada", includeIgnored: true, cancellationToken: Ct);
+        _options.IgnoredNames.Add("bin");
+        var skill = new FilesSkill(_options);
+
+        Assert.Equal(["bin"], Assert.Single(skill.ListTargets().Targets).IgnoredNames);
+        Assert.DoesNotContain("bin/salida.txt", skill.Tree("docs").Files);
+        Assert.DoesNotContain(skill.List("docs").Entries, e => e.Name == "bin");
+        Assert.Empty((await skill.SearchAsync("docs", "compilada", cancellationToken: Ct)).Matches);
+
+        // An ignored name can still be read by its exact path, or included by a call.
+        Assert.Equal("bomba compilada\n", (await skill.ReadAsync("docs", "bin/salida.txt", cancellationToken: Ct)).Text);
+        Assert.Contains("bin/salida.txt", skill.Tree("docs", includeIgnored: true).Files);
+        Assert.Contains(skill.List("docs", includeIgnored: true).Entries, e => e.Name == "bin");
+        var withBin = await skill.SearchAsync("docs", "compilada", includeIgnored: true, cancellationToken: Ct);
         Assert.Equal("bin/salida.txt", Assert.Single(withBin.Matches).Path);
-        Assert.Empty((await _skill.SearchAsync("docs", "compilada", cancellationToken: Ct)).Matches);
 
         // Denied names stay out whatever the call asks for.
-        Assert.DoesNotContain(_skill.Tree("docs", includeIgnored: true).Files, f => f.StartsWith(".git", StringComparison.Ordinal) || f == ".env");
+        Assert.DoesNotContain(skill.Tree("docs", includeIgnored: true).Files, f => f.StartsWith(".git", StringComparison.Ordinal) || f == ".env");
 
-        var options = new FilesSkillOptions();
-        options.Targets["todo"] = new FileTarget { Root = _root, IgnoredNames = [] };
-        Assert.Contains("bin/salida.txt", new FilesSkill(options).Tree("todo").Files);
+        // A target can replace the list, and an empty one ignores nothing.
+        _options.Targets["todo"] = new FileTarget { Root = _root, IgnoredNames = [] };
+        Assert.Contains("bin/salida.txt", new FilesSkill(_options).Tree("todo").Files);
     }
 
     [Fact]
@@ -217,8 +227,8 @@ public sealed class FilesSkillTests : IDisposable
         var tree = _skill.Tree("docs");
 
         Assert.Equal(2, tree.Files.Count);
-        Assert.Equal(5, tree.FileCount);
-        Assert.Equal(5, tree.Extensions.Sum(e => e.Files));
+        Assert.Equal(6, tree.FileCount);
+        Assert.Equal(6, tree.Extensions.Sum(e => e.Files));
         Assert.True(tree.Truncated);
         Assert.True(tree.ScanComplete);
     }

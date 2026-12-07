@@ -31,18 +31,21 @@ public sealed class FilesSkill
     }
 
     [Tool("file_list_targets", ToolEffect.Read)]
-    [Description("Lista los destinos de ficheros disponibles (alias y descripción). Úsala primero si no conoces el alias.")]
+    [Description("Lista los destinos de ficheros disponibles (alias, descripción y, si los hay, los nombres que omite). Úsala primero si no conoces el alias.")]
     public FileTargetList ListTargets() =>
         new([.. _options.Targets
             .OrderBy(target => target.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(target => new FileTargetInfo(target.Key, target.Value.Description))]);
+            .Select(target => new FileTargetInfo(
+                target.Key,
+                target.Value.Description,
+                (target.Value.IgnoredNames ?? _options.IgnoredNames) is { Count: > 0 } ignored ? [.. ignored] : null))]);
 
     [Tool("file_list", ToolEffect.Read)]
     [Description("Lista las carpetas y ficheros de una carpeta de un destino. No es recursiva.")]
     public FileListing List(
         [Description("Alias del destino.")] string target,
         [Description("Carpeta relativa al destino, con '/'. Vacío para la raíz.")] string path = "",
-        [Description("Si es true, incluye también carpetas como bin, obj o node_modules, que por defecto se omiten.")] bool includeIgnored = false)
+        [Description("Si es true, incluye también los nombres que el destino tiene configurados para omitir (ver file_list_targets).")] bool includeIgnored = false)
     {
         var root = GetRoot(target);
         var directory = new DirectoryInfo(root.Resolve(path));
@@ -78,7 +81,7 @@ public sealed class FilesSkill
     public FileTree Tree(
         [Description("Alias del destino.")] string target,
         [Description("Carpeta relativa al destino, con '/'. Vacío para todo el destino.")] string path = "",
-        [Description("Si es true, incluye también carpetas como bin, obj o node_modules, que por defecto se omiten.")] bool includeIgnored = false)
+        [Description("Si es true, incluye también los nombres que el destino tiene configurados para omitir (ver file_list_targets).")] bool includeIgnored = false)
     {
         var root = GetRoot(target);
         var start = new DirectoryInfo(root.Resolve(path));
@@ -236,7 +239,7 @@ public sealed class FilesSkill
         [Description("Texto a buscar, literal.")] string text,
         [Description("Carpeta relativa al destino donde buscar. Vacío para todo el destino.")] string path = "",
         [Description("Patrón de nombre de fichero con * y ?, por ejemplo *.md. Por defecto, todos.")] string filePattern = "*",
-        [Description("Si es true, incluye también carpetas como bin, obj o node_modules, que por defecto se omiten.")] bool includeIgnored = false,
+        [Description("Si es true, incluye también los nombres que el destino tiene configurados para omitir (ver file_list_targets).")] bool includeIgnored = false,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrEmpty(text))
