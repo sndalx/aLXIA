@@ -485,3 +485,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Configuración local de los anfitriones (rutas y ajustes propios de cada equipo)
+appsettings.Local.json

@@ -12,8 +12,9 @@ Las decisiones de diseño están en [docs/adr](docs/adr/README.md).
 |----------|--------|--------|
 | `src/aLX.IA` | Catálogo de herramientas, tubería de invocación, política y auditoría | Hecho |
 | `src/aLX.IA.Mcp` | Publica el catálogo como herramientas MCP | Hecho el adaptador; falta el servidor stdio |
-| `aLX.IA.Database`, `.Ssh`, `.Files`, `.Http` | Las cuatro habilidades de la v1 | Pendiente |
-| `samples/aLX.IA.Console` | Anfitrión de prueba con Ollama y Claude | Pendiente |
+| `src/aLX.IA.Files` | Habilidad de ficheros: listar, leer y buscar en raíces permitidas | Hecho |
+| `aLX.IA.Database`, `.Ssh`, `.Http` | Las otras tres habilidades de la v1 | Pendiente |
+| `samples/aLX.IA.Console` | Anfitrión de prueba con Ollama y Claude | Hecho, con la habilidad de ficheros |
 
 ## Cómo se escribe una habilidad
 
@@ -51,3 +52,31 @@ dotnet build aLX.IA.slnx
 ```powershell
 dotnet test --solution aLX.IA.slnx
 ```
+
+## Probar con la consola
+
+La consola ofrece las herramientas de ficheros a un modelo y enseña cada llamada que hace. El
+destino `proyecto` es la carpeta desde la que se lanza, así que conviene lanzarla desde la raíz
+del repositorio.
+
+Con Ollama (necesita `ollama serve` en marcha y el modelo descargado):
+
+```powershell
+dotnet run --project samples/aLX.IA.Console
+```
+
+Con Claude (necesita la variable de entorno `ANTHROPIC_API_KEY`):
+
+```powershell
+dotnet run --project samples/aLX.IA.Console -- --Provider anthropic
+```
+
+Otros ajustes van igual por línea de comandos (`--Ollama:Model gemma4:26b`,
+`--Anthropic:Model claude-opus-5-5`) o en un `appsettings.Local.json` junto al `appsettings.json`
+de la consola, que no se versiona. Ahí se añaden más destinos de ficheros:
+
+```json
+{ "Files": { "Targets": { "notas": { "Root": "C:\ruta\a\notas", "Description": "Mis notas" } } } }
+```
+
+Cada llamada queda en `%LOCALAPPDATA%\aLXIA\audit.jsonl`, una línea JSON por llamada.

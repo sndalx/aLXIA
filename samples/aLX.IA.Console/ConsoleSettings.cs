@@ -1,0 +1,45 @@
+namespace aLX.IA.ConsoleHost;
+
+public sealed class ConsoleSettings
+{
+    /// <summary><c>ollama</c> or <c>anthropic</c>. Always an explicit choice (ADR-0003).</summary>
+    public string Provider { get; set; } = "ollama";
+
+    public float? Temperature { get; set; }
+
+    public OllamaSettings Ollama { get; set; } = new();
+
+    public AnthropicSettings Anthropic { get; set; } = new();
+
+    public string AuditPath { get; set; } = "%LOCALAPPDATA%/aLXIA/audit.jsonl";
+
+    public FilesSettings Files { get; set; } = new();
+}
+
+public sealed class OllamaSettings
+{
+    public string Endpoint { get; set; } = "http://127.0.0.1:11434";
+
+    public string Model { get; set; } = "qwen4:35b-a3b";
+
+    public int ContextLength { get; set; } = 8192;
+}
+
+public sealed class AnthropicSettings
+{
+    public string Model { get; set; } = "claude-sonnet-5-5";
+
+    public int MaxOutputTokens { get; set; } = 4096;
+}
+
+public sealed class FilesSettings
+{
+    public Dictionary<string, FileTargetSettings> Targets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class FileTargetSettings
+{
+    public string Root { get; set; } = ".";
+
+    public string? Description { get; set; }
+}

@@ -4,6 +4,9 @@
     <Project Path="src/aLX.IA.Files/aLX.IA.Files.csproj" />
     <Project Path="src/aLX.IA.Mcp/aLX.IA.Mcp.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/aLX.IA.Console/aLX.IA.Console.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/aLX.IA.Tests/aLX.IA.Tests.csproj" />
     <Project Path="tests/aLX.IA.Files.Tests/aLX.IA.Files.Tests.csproj" />
