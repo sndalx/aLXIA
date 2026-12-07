@@ -5,6 +5,7 @@
     <Project Path="src/aLX.IA.Files/aLX.IA.Files.csproj" />
     <Project Path="src/aLX.IA.Http/aLX.IA.Http.csproj" />
     <Project Path="src/aLX.IA.Mcp/aLX.IA.Mcp.csproj" />
+    <Project Path="src/aLX.IA.Ssh/aLX.IA.Ssh.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/aLX.IA.Console/aLX.IA.Console.csproj" />
@@ -14,5 +15,6 @@
     <Project Path="tests/aLX.IA.Database.Tests/aLX.IA.Database.Tests.csproj" />
     <Project Path="tests/aLX.IA.Files.Tests/aLX.IA.Files.Tests.csproj" />
     <Project Path="tests/aLX.IA.Http.Tests/aLX.IA.Http.Tests.csproj" />
+    <Project Path="tests/aLX.IA.Ssh.Tests/aLX.IA.Ssh.Tests.csproj" />
   </Folder>
 </Solution>

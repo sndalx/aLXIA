@@ -15,7 +15,7 @@ Las decisiones de diseño están en [docs/adr](docs/adr/README.md).
 | `src/aLX.IA.Files` | Habilidad de ficheros: listar, leer y buscar texto (también dentro de PDF, Excel y Word), y leer PDF (también escaneados, con un modelo con visión), Excel, Word e imágenes, en raíces permitidas | Hecho |
 | `src/aLX.IA.Database` | Habilidad de PostgreSQL: listar y describir tablas y ejecutar consultas de solo lectura | Hecho, pendiente de probar contra el VPS |
 | `src/aLX.IA.Http` | Habilidad HTTP: `GET` a API permitidas, sin salir de su dirección base | Hecho |
-| `aLX.IA.Ssh` | La última habilidad de la v1 | Pendiente |
+| `src/aLX.IA.Ssh` | Habilidad SSH: comandos de un catálogo cerrado, con parámetros validados y clave del servidor fija | Hecho, pendiente de probar contra el VPS |
 | `samples/aLX.IA.Console` | Anfitrión de prueba con Ollama y Claude | Hecho, con la habilidad de ficheros |
 
 ## Cómo se escribe una habilidad
@@ -114,3 +114,36 @@ Cada API es una dirección base; el modelo solo pide rutas bajo ella. Los valore
 ```json
 { "Http": { "Targets": { "gmao": { "BaseAddress": "https://mi-vps/api/v1/", "Description": "API de la GMAO", "HeaderVariables": { "Authorization": "ALXIA_GMAO_TOKEN" } } } } }
 ```
+
+### Servidores por SSH
+
+El modelo solo puede ejecutar comandos de un catálogo. Cada parámetro tiene un patrón que su valor
+debe cumplir, y el valor va a la shell entre comillas. La huella de la clave del servidor se saca
+con `ssh-keyscan mi-vps | ssh-keygen -lf -`.
+
+```json
+{
+  "Ssh": {
+    "Commands": {
+      "disco": { "CommandLine": "df -h", "Description": "Espacio en disco" },
+      "logs": {
+        "CommandLine": "journalctl -u {servicio} -n {lineas} --no-pager",
+        "Description": "Últimas líneas del log de un servicio",
+        "Parameters": {
+          "servicio": { "Pattern": "[a-z0-9@._-]{1,64}", "Description": "Unidad de systemd" },
+          "lineas": { "Pattern": "[0-9]{1,4}" }
+        }
+      }
+    },
+    "Targets": {
+      "vps": {
+        "Host": "mi-vps", "Username": "alxia", "PrivateKeyPath": "%USERPROFILE%/.ssh/alxia_ed25519",
+        "HostKeySha256": "SHA256:...", "Description": "VPS de pruebas", "Commands": [ "disco", "logs" ]
+      }
+    }
+  }
+}
+```
+
+Las pruebas de integración usan `ALXIA_TEST_SSH_HOST`, `ALXIA_TEST_SSH_USER`, `ALXIA_TEST_SSH_KEY`
+y `ALXIA_TEST_SSH_HOSTKEY`; sin ellas se omiten.

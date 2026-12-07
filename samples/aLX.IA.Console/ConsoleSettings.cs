@@ -18,6 +18,8 @@ public sealed class ConsoleSettings
     public DatabaseSettings Database { get; set; } = new();
 
     public HttpSettings Http { get; set; } = new();
+
+    public SshSettings Ssh { get; set; } = new();
 }
 
 public sealed class OllamaSettings
@@ -86,4 +88,51 @@ public sealed class HttpTargetSettings
     /// <c>"Authorization": "ALXIA_API_TOKEN"</c>. The value itself never goes in a settings file.
     /// </summary>
     public Dictionary<string, string> HeaderVariables { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class SshSettings
+{
+    public Dictionary<string, SshTargetSettings> Targets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public Dictionary<string, SshCommandSettings> Commands { get; set; } = new(StringComparer.Ordinal);
+}
+
+public sealed class SshTargetSettings
+{
+    public string Host { get; set; } = "";
+
+    public int Port { get; set; } = 22;
+
+    public string Username { get; set; } = "";
+
+    public string? PrivateKeyPath { get; set; }
+
+    /// <summary>Environment variable with the passphrase of the key, if it has one.</summary>
+    public string? PassphraseVariable { get; set; }
+
+    /// <summary>Environment variable with the password, when there is no key.</summary>
+    public string? PasswordVariable { get; set; }
+
+    /// <summary><c>SHA256:…</c>, as <c>ssh-keygen -lf</c> prints it.</summary>
+    public string HostKeySha256 { get; set; } = "";
+
+    public string? Description { get; set; }
+
+    public List<string> Commands { get; set; } = [];
+}
+
+public sealed class SshCommandSettings
+{
+    public string CommandLine { get; set; } = "";
+
+    public string Description { get; set; } = "";
+
+    public Dictionary<string, SshParameterSettings> Parameters { get; set; } = new(StringComparer.Ordinal);
+}
+
+public sealed class SshParameterSettings
+{
+    public string Pattern { get; set; } = "";
+
+    public string? Description { get; set; }
 }

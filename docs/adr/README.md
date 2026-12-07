@@ -30,3 +30,4 @@ Plantilla: [PLANTILLA_ADR.md](./PLANTILLA_ADR.md).
 | [0007](./ADR-0007-paginas-de-pdf-como-imagen.md) | Las páginas escaneadas de un PDF se leen con el modelo de visión | Aceptado |
 | [0008](./ADR-0008-habilidad-de-base-de-datos.md) | Cómo consulta PostgreSQL la habilidad de base de datos | Propuesto |
 | [0009](./ADR-0009-habilidad-http.md) | Cómo lee API la habilidad HTTP | Propuesto |
+| [0010](./ADR-0010-habilidad-ssh.md) | Cómo ejecuta comandos la habilidad SSH | Propuesto |
