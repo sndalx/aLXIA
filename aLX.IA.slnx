@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/aLX.IA/aLX.IA.csproj" />
+    <Project Path="src/aLX.IA.Mcp/aLX.IA.Mcp.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/aLX.IA.Tests/aLX.IA.Tests.csproj" />
+  </Folder>
+</Solution>
