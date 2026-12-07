@@ -76,7 +76,7 @@ Otros ajustes van igual por línea de comandos (`--Ollama:Model gemma4:26b`,
 de la consola, que no se versiona. Ahí se añaden más destinos de ficheros:
 
 ```json
-{ "Files": { "Targets": { "notas": { "Root": "C:\ruta\a\notas", "Description": "Mis notas" } } } }
+{ "Files": { "Targets": { "notas": { "Root": "C:/ruta/a/notas", "Description": "Mis notas" } } } }
 ```
 
 Cada llamada queda en `%LOCALAPPDATA%\aLXIA\audit.jsonl`, una línea JSON por llamada.
