@@ -1,6 +1,6 @@
 # ADR-0003 — Denegar por defecto, solo lectura impuesta en el recurso, destinos con alias y auditoría
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado
 - **Fecha:** 2026-12-07
 - **Decisores:** Alexander
 

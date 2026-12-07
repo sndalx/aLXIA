@@ -1,6 +1,6 @@
 # ADR-0004 — Alcance de la v1 y lo que no se reimplementa
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado
 - **Fecha:** 2026-12-07
 - **Decisores:** Alexander
 
@@ -23,17 +23,17 @@ Fuerzas en juego:
 
 **Dentro de la v1:**
 
-1. El núcleo `aLX.IACore`: catálogo, tubería de invocación, política y auditoría (ADR-0002 y
+1. El núcleo `aLX.IA`: catálogo, tubería de invocación, política y auditoría (ADR-0002 y
    ADR-0003).
 2. Cuatro habilidades de solo lectura:
-   - `aLX.IACore.Database`: consultas sobre **PostgreSQL** con Npgsql. Otros motores, después.
-   - `aLX.IACore.Ssh`: comandos de un catálogo cerrado, con SSH.NET.
-   - `aLX.IACore.Files`: listar, leer y buscar dentro de raíces permitidas.
-   - `aLX.IACore.Http`: `GET` mínimo a hosts permitidos.
-3. `aLX.IACore.Mcp`: servidor MCP por stdio que publica el mismo catálogo. Es opcional en la
+   - `aLX.IA.Database`: consultas sobre **PostgreSQL** con Npgsql. Otros motores, después.
+   - `aLX.IA.Ssh`: comandos de un catálogo cerrado, con SSH.NET.
+   - `aLX.IA.Files`: listar, leer y buscar dentro de raíces permitidas.
+   - `aLX.IA.Http`: `GET` mínimo a hosts permitidos.
+3. `aLX.IA.Mcp`: servidor MCP por stdio que publica el mismo catálogo. Es opcional en la
    arquitectura, pero entra en la v1 porque es fino y porque un segundo consumidor es lo que
    demuestra que la frontera del ADR-0002 está bien puesta. Se prueba desde Claude Code.
-4. `aLX.IACore.Console`: anfitrión de prueba que cambia por configuración entre Ollama
+4. `aLX.IA.Console`: anfitrión de prueba que cambia por configuración entre Ollama
    (`qwen4:35b-a3b` primero) y Claude por API.
 5. Un **juego de 15 a 20 tareas** con resultado esperado, ejecutable contra cualquier modelo, que
    da el porcentaje de tareas resueltas y el tiempo por tarea. Incluye la comparación de

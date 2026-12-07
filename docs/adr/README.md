@@ -21,7 +21,7 @@ Plantilla: [PLANTILLA_ADR.md](./PLANTILLA_ADR.md).
 
 | ADR | Decisión | Estado |
 |-----|----------|--------|
-| [0001](./ADR-0001-nombre-y-namespaces.md) | Nombre de producto aLXIACore, raíz `aLX.IACore`, código en inglés y vocabulario habilidad/herramienta | Propuesto |
+| [0001](./ADR-0001-nombre-y-namespaces.md) | Nombre de producto aLXIA, raíz `aLX.IA`, código en inglés y vocabulario habilidad/herramienta | Aceptado |
 | [0002](./ADR-0002-frontera-entre-nucleo-e-ia.md) | El núcleo depende de las abstracciones de Microsoft.Extensions.AI, y de ningún proveedor ni protocolo | Aceptado |
-| [0003](./ADR-0003-modelo-de-seguridad-y-permisos.md) | Denegar por defecto, solo lectura impuesta en el recurso, destinos con alias y auditoría | Propuesto |
-| [0004](./ADR-0004-alcance-de-la-v1.md) | Alcance de la v1 y lo que no se reimplementa | Propuesto |
+| [0003](./ADR-0003-modelo-de-seguridad-y-permisos.md) | Denegar por defecto, solo lectura impuesta en el recurso, destinos con alias y auditoría | Aceptado |
+| [0004](./ADR-0004-alcance-de-la-v1.md) | Alcance de la v1 y lo que no se reimplementa | Aceptado |

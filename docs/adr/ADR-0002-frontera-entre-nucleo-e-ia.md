@@ -31,9 +31,9 @@ Fuerzas en juego:
 de ningún protocolo, pero sí de `Microsoft.Extensions.AI.Abstractions`.**
 
 1. **Las habilidades son clases .NET normales.** Sus métodos públicos llevan `[Description]` de
-   `System.ComponentModel` y un atributo propio de `aLX.IACore` que declara el efecto de la
+   `System.ComponentModel` y un atributo propio de `aLX.IA` que declara el efecto de la
    herramienta (ADR-0003). El código de una habilidad no menciona modelos, prompts ni MCP.
-2. **El núcleo `aLX.IACore` referencia `Microsoft.Extensions.AI.Abstractions`** y expone el
+2. **El núcleo `aLX.IA` referencia `Microsoft.Extensions.AI.Abstractions`** y expone el
    catálogo como una colección de `AIFunction`. No se crea un descriptor de herramienta propio ni
    un paquete adaptador aparte para M.E.AI.
 3. **Una única tubería de invocación** vive en el núcleo: autorizar, ejecutar, acotar el resultado
@@ -45,7 +45,7 @@ de ningún protocolo, pero sí de `Microsoft.Extensions.AI.Abstractions`.**
    y un identificador de conversación. La tubería lo usa para decidir y para auditar.
 6. **Los proveedores quedan fuera del núcleo.** `OllamaSharp` y el paquete `Anthropic` solo los
    referencian los anfitriones.
-7. **MCP queda fuera del núcleo.** `aLX.IACore.Mcp` es el único proyecto que referencia el SDK
+7. **MCP queda fuera del núcleo.** `aLX.IA.Mcp` es el único proyecto que referencia el SDK
    `ModelContextProtocol`, y publica las mismas `AIFunction` del catálogo, ya envueltas.
 8. **Resultados tipados y acotados.** Cada herramienta devuelve un tipo propio con límites
    explícitos (filas, bytes) y una marca de truncado. La serialización a JSON la hace M.E.AI.
@@ -56,17 +56,17 @@ de ningún protocolo, pero sí de `Microsoft.Extensions.AI.Abstractions`.**
 Dependencias resultantes:
 
 ```
-aLX.IACore            -> Microsoft.Extensions.AI.Abstractions
-aLX.IACore.<Skill>    -> aLX.IACore + su biblioteca (Npgsql, SSH.NET)
-aLX.IACore.Mcp        -> aLX.IACore + ModelContextProtocol
-anfitriones           -> aLX.IACore(.*) + OllamaSharp / Anthropic + Microsoft.Extensions.AI
+aLX.IA            -> Microsoft.Extensions.AI.Abstractions
+aLX.IA.<Skill>    -> aLX.IA + su biblioteca (Npgsql, SSH.NET)
+aLX.IA.Mcp        -> aLX.IA + ModelContextProtocol
+anfitriones           -> aLX.IA(.*) + OllamaSharp / Anthropic + Microsoft.Extensions.AI
 ```
 
 ## Alternativas consideradas
 
 | Alternativa | Pros | Contras | Por qué no |
 |-------------|------|---------|-----------|
-| Núcleo estricto: cero paquetes de IA, descriptor propio de herramienta y un adaptador `aLX.IACore.ExtensionsAI` | El núcleo sirve tal cual a código sin LLM; aislado del ritmo de versiones de M.E.AI | Un proyecto más y un descriptor que duplica lo que ya es `AIFunction`; hay que mantener la traducción | El uso sin LLM está aparcado y la dependencia evitada es pequeña y estable. Si ese uso llega, se extrae con un ADR nuevo |
+| Núcleo estricto: cero paquetes de IA, descriptor propio de herramienta y un adaptador `aLX.IA.ExtensionsAI` | El núcleo sirve tal cual a código sin LLM; aislado del ritmo de versiones de M.E.AI | Un proyecto más y un descriptor que duplica lo que ya es `AIFunction`; hay que mantener la traducción | El uso sin LLM está aparcado y la dependencia evitada es pequeña y estable. Si ese uso llega, se extrae con un ADR nuevo |
 | Anotar las habilidades con `[McpServerTool]` | Lo mínimo para publicar por MCP | MCP pasa a ser obligatorio; la política queda fuera del camino en proceso | Contradice el adaptador MCP opcional |
 | Solo MCP: todo consumidor pasa por un servidor | Una sola vía; aislamiento de proceso | Un salto de proceso siempre, y más piezas que desplegar | La consola y la futura GMAO quieren uso en proceso |
 | Construir sobre Microsoft Agent Framework | Agentes, aprobaciones y flujos ya hechos | Mucho más de lo que la v1 necesita; ata las habilidades a un marco de agentes | Se puede añadir encima más tarde, porque consume `AIFunction` |
