@@ -12,7 +12,8 @@ internal enum FileFormat
     Jpeg,
     Gif,
     Webp,
-    OtherImage,
+    Bmp,
+    Tiff,
 }
 
 /// <summary>
@@ -63,9 +64,9 @@ internal static class FileFormats
         _ when header.StartsWith<byte>([0xFF, 0xD8, 0xFF]) => FileFormat.Jpeg,
         _ when header.StartsWith("GIF87a"u8) || header.StartsWith("GIF89a"u8) => FileFormat.Gif,
         _ when header.Length >= 12 && header.StartsWith("RIFF"u8) && header[8..12].SequenceEqual("WEBP"u8) => FileFormat.Webp,
-        _ when header.StartsWith("BM"u8)
-            || header.StartsWith<byte>([0x49, 0x49, 0x2A, 0x00])
-            || header.StartsWith<byte>([0x4D, 0x4D, 0x00, 0x2A]) => FileFormat.OtherImage,
+        _ when header.StartsWith("BM"u8) => FileFormat.Bmp,
+        _ when header.StartsWith<byte>([0x49, 0x49, 0x2A, 0x00])
+            || header.StartsWith<byte>([0x4D, 0x4D, 0x00, 0x2A]) => FileFormat.Tiff,
 
         // OLE compound file: the old .xls (and .doc; the reader tells them apart and fails on the latter).
         _ when header.StartsWith<byte>([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) => FileFormat.Spreadsheet,

@@ -12,7 +12,7 @@ Las decisiones de diseño están en [docs/adr](docs/adr/README.md).
 |----------|--------|--------|
 | `src/aLX.IA` | Catálogo de herramientas, tubería de invocación, política y auditoría | Hecho |
 | `src/aLX.IA.Mcp` | Publica el catálogo como herramientas MCP | Hecho el adaptador; falta el servidor stdio |
-| `src/aLX.IA.Files` | Habilidad de ficheros: listar, leer y buscar texto (también dentro de PDF, Excel y Word), y leer PDF, Excel, Word e imágenes, en raíces permitidas | Hecho |
+| `src/aLX.IA.Files` | Habilidad de ficheros: listar, leer y buscar texto (también dentro de PDF, Excel y Word), y leer PDF (también escaneados, con un modelo con visión), Excel, Word e imágenes, en raíces permitidas | Hecho |
 | `aLX.IA.Database`, `.Ssh`, `.Http` | Las otras tres habilidades de la v1 | Pendiente |
 | `samples/aLX.IA.Console` | Anfitrión de prueba con Ollama y Claude | Hecho, con la habilidad de ficheros |
 

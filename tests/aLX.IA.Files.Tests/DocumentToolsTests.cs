@@ -1,6 +1,7 @@
 using System.Text.Json;
 using aLX.IA.Audit;
 using ClosedXML.Excel;
+using SkiaSharp;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using Microsoft.Extensions.AI;
@@ -29,7 +30,9 @@ public sealed class DocumentToolsTests : IDisposable
         File.WriteAllBytes(Path.Combine(_root, "manual.pdf"), CreatePdf("Bomba centrifuga BOMBA-12", "Mantenimiento preventivo", "Repuestos"));
         File.WriteAllBytes(Path.Combine(_root, "foto.png"), Png);
         File.WriteAllBytes(Path.Combine(_root, "foto-sin-extension"), Png);
-        File.WriteAllBytes(Path.Combine(_root, "plano.bmp"), [(byte)'B', (byte)'M', 0, 0, 0, 0]);
+        File.WriteAllBytes(Path.Combine(_root, "plano.bmp"), CreateBmp());
+        File.WriteAllBytes(Path.Combine(_root, "plano.tif"), [0x49, 0x49, 0x2A, 0x00, 8, 0, 0, 0]);
+        File.WriteAllBytes(Path.Combine(_root, "panoramica.png"), CreatePng(3000, 1000));
         File.WriteAllText(Path.Combine(_root, "notas.txt"), "texto normal\n");
 
         using (var workbook = new XLWorkbook())
@@ -127,8 +130,9 @@ public sealed class DocumentToolsTests : IDisposable
     [Fact]
     public async Task Images_have_a_format_and_a_size_limit()
     {
-        var bmp = await Assert.ThrowsAsync<ToolException>(() => _skill.ViewImageAsync("docs", "plano.bmp", Ct));
-        Assert.Equal("unsupported_format", bmp.Code);
+        var tiff = await Assert.ThrowsAsync<ToolException>(() => _skill.ViewImageAsync("docs", "plano.tif", Ct));
+        Assert.Equal("unsupported_format", tiff.Code);
+        Assert.Contains("TIFF", tiff.Message, StringComparison.Ordinal);
 
         _options.MaxImageBytes = 10;
         var big = await Assert.ThrowsAsync<ToolException>(() => _skill.ViewImageAsync("docs", "foto.png", Ct));
@@ -208,6 +212,10 @@ public sealed class DocumentToolsTests : IDisposable
         Assert.False(rest.Truncated);
         Assert.Null(rest.NextBlock);
 
+        var outline = await _skill.ReadWordAsync("docs", "procedimiento.docx", headingsOnly: true, cancellationToken: Ct);
+        Assert.Equal([new WordBlock(1, "paragraph", "Procedimiento de engrase", "heading 1")], outline.Blocks);
+        Assert.Equal(7, outline.BlockCount);
+
         var beyond = await Assert.ThrowsAsync<ToolException>(() => _skill.ReadWordAsync("docs", "procedimiento.docx", firstBlock: 8, cancellationToken: Ct));
         Assert.Equal("invalid_argument", beyond.Code);
     }
@@ -251,6 +259,77 @@ public sealed class DocumentToolsTests : IDisposable
         _options.MaxSearchedDocumentBytes = long.MaxValue;
         var broken = await _skill.SearchAsync("docs", "bomba", filePattern: "roto.pdf", cancellationToken: Ct);
         Assert.Equal(1, broken.FilesSkipped);
+    }
+
+    [Fact]
+    public async Task A_bmp_is_sent_as_png_and_a_big_image_is_scaled_down()
+    {
+        var bmp = await _skill.ViewImageAsync("docs", "plano.bmp", Ct);
+        var bmpData = Assert.Single(bmp.OfType<DataContent>());
+        Assert.Equal("image/png", bmpData.MediaType);
+        Assert.Equal((2, 1), Size(bmpData));
+
+        var wide = await _skill.ViewImageAsync("docs", "panoramica.png", Ct);
+        var wideData = Assert.Single(wide.OfType<DataContent>());
+        Assert.Equal("image/png", wideData.MediaType);
+        Assert.Equal((1568, 523), Size(wideData));
+        Assert.Contains("reducida", Assert.Single(wide.OfType<TextContent>()).Text, StringComparison.Ordinal);
+
+        // An image that already fits goes byte for byte.
+        var small = await _skill.ViewImageAsync("docs", "foto.png", Ct);
+        Assert.Equal(Png, Assert.Single(small.OfType<DataContent>()).Data.ToArray());
+    }
+
+    [Fact]
+    public async Task A_pdf_page_is_shown_as_an_image()
+    {
+        var page = await _skill.ViewPdfPageAsync("docs", "manual.pdf", page: 2, Ct);
+
+        var data = Assert.Single(page.OfType<DataContent>());
+        Assert.Equal("image/png", data.MediaType);
+        var (width, height) = Size(data);
+        Assert.Equal(1568, height);
+        Assert.InRange(width, 1100, 1120); // A4 portrait.
+        Assert.StartsWith("Página 2 de 3", Assert.Single(page.OfType<TextContent>()).Text, StringComparison.Ordinal);
+
+        var beyond = await Assert.ThrowsAsync<ToolException>(() => _skill.ViewPdfPageAsync("docs", "manual.pdf", page: 4, Ct));
+        Assert.Equal("invalid_argument", beyond.Code);
+
+        var notPdf = await Assert.ThrowsAsync<ToolException>(() => _skill.ViewPdfPageAsync("docs", "foto.png", cancellationToken: Ct));
+        Assert.Contains("file_view_image", notPdf.Message, StringComparison.Ordinal);
+    }
+
+    private static (int Width, int Height) Size(DataContent content)
+    {
+        using var bitmap = SKBitmap.Decode(content.Data.ToArray());
+        return (bitmap.Width, bitmap.Height);
+    }
+
+    private static byte[] CreatePng(int width, int height)
+    {
+        using var bitmap = new SKBitmap(width, height);
+        bitmap.Erase(SKColors.SteelBlue);
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
+    /// <summary>A 2x1 24-bit BMP, written by hand: SkiaSharp does not encode BMP.</summary>
+    private static byte[] CreateBmp()
+    {
+        byte[] pixels = [0, 0, 255, 0, 255, 0, 0, 0]; // Red and green (BGR), padded to 4 bytes.
+        var file = new byte[54 + pixels.Length];
+        "BM"u8.CopyTo(file);
+        BitConverter.TryWriteBytes(file.AsSpan(2), file.Length);
+        BitConverter.TryWriteBytes(file.AsSpan(10), 54);
+        BitConverter.TryWriteBytes(file.AsSpan(14), 40);
+        BitConverter.TryWriteBytes(file.AsSpan(18), 2);
+        BitConverter.TryWriteBytes(file.AsSpan(22), 1);
+        BitConverter.TryWriteBytes(file.AsSpan(26), (short)1);
+        BitConverter.TryWriteBytes(file.AsSpan(28), (short)24);
+        BitConverter.TryWriteBytes(file.AsSpan(34), pixels.Length);
+        pixels.CopyTo(file, 54);
+        return file;
     }
 
     private static void CreateWord(string path)

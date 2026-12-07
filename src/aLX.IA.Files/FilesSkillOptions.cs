@@ -69,6 +69,16 @@ public sealed class FilesSkillOptions
     /// </summary>
     public int MaxImageBytes { get; set; } = 5 * 1024 * 1024;
 
+    /// <summary>
+    /// Longest side, in pixels, of an image sent to the model. Bigger images and PDF pages are
+    /// scaled down to it. The default is the size above which the Claude API scales images down
+    /// itself; more pixels cost more tokens and more time on a local model.
+    /// </summary>
+    public int MaxImageDimension { get; set; } = 1568;
+
+    /// <summary>Largest image file <c>file_view_image</c> opens, before reducing it.</summary>
+    public long MaxImageFileBytes { get; set; } = 50 * 1024 * 1024;
+
     /// <summary>Most lines one <c>file_read</c> call returns.</summary>
     public int MaxReadLines { get; set; } = 400;
 

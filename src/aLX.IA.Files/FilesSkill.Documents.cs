@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Runtime.Versioning;
 using System.Text;
 using ExcelDataReader;
 using Microsoft.Extensions.AI;
@@ -19,7 +20,7 @@ public sealed partial class FilesSkill
     }
 
     [Tool("file_read_pdf", ToolEffect.Read)]
-    [Description("Extrae el texto de un PDF de un destino, por páginas. Si 'truncated' es true, sigue pidiendo desde 'nextPage'. Una página con hasText=false no tiene capa de texto (por ejemplo, un escaneo).")]
+    [Description("Extrae el texto de un PDF de un destino, por páginas. Si 'truncated' es true, sigue pidiendo desde 'nextPage'. Una página con hasText=false no tiene capa de texto (por ejemplo, un escaneo): mírala con file_view_pdf_page.")]
     public async Task<PdfContent> ReadPdfAsync(
         [Description("Alias del destino.")] string target,
         [Description("Fichero PDF relativo al destino, con '/'.")] string path,
@@ -218,7 +219,7 @@ public sealed partial class FilesSkill
     }
 
     [Tool("file_view_image", ToolEffect.Read)]
-    [Description("Muestra al modelo una imagen (PNG, JPEG, GIF o WebP) de un destino, para que pueda verla y describirla. Requiere un modelo con visión.")]
+    [Description("Muestra al modelo una imagen (PNG, JPEG, GIF, WebP o BMP) de un destino, para que pueda verla y describirla. Una imagen grande se reduce antes de enviarla. Requiere un modelo con visión.")]
     public async Task<IList<AIContent>> ViewImageAsync(
         [Description("Alias del destino.")] string target,
         [Description("Imagen relativa al destino, con '/'.")] string path,
@@ -233,27 +234,127 @@ public sealed partial class FilesSkill
 
         await using var stream = OpenRead(fullPath);
         var format = await FileFormats.DetectAsync(stream, cancellationToken).ConfigureAwait(false);
-        var mediaType = FileFormats.ImageMediaType(format) ?? throw new ToolException(
-            "unsupported_format",
-            format == FileFormat.OtherImage
-                ? $"'{path}' is an image in a format the models do not accept (only PNG, JPEG, GIF and WebP)."
-                : BinaryMessage(path, format));
+        if (FileFormats.ImageMediaType(format) is null && format != FileFormat.Bmp)
+        {
+            throw new ToolException("unsupported_format", BinaryMessage(path, format));
+        }
 
-        if (stream.Length > _options.MaxImageBytes)
+        if (stream.Length > _options.MaxImageFileBytes)
         {
             throw new ToolException(
                 "file_too_large",
-                $"'{path}' has {stream.Length} bytes and the image limit is {_options.MaxImageBytes}.");
+                $"'{path}' has {stream.Length} bytes and the limit for an image file is {_options.MaxImageFileBytes}.");
         }
 
-        var data = new byte[stream.Length];
-        await stream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
+        var source = new byte[stream.Length];
+        await stream.ReadExactlyAsync(source, cancellationToken).ConfigureAwait(false);
+
+        var image = ImageEncoding.Prepare(source, format, _options.MaxImageDimension, _options.MaxImageBytes)
+            ?? throw new ToolException("unreadable_file", $"'{path}' could not be read as an image.");
 
         var display = root.Display(fullPath);
+        var note = image.Resized ? $", reducida desde {source.Length} bytes" : "";
+        return ImageResult(
+            i => $"Imagen '{display}' ({i.MediaType}, {i.Width}x{i.Height} px, {i.Data.Length} bytes{note}).",
+            image,
+            Path.GetFileName(display),
+            path);
+    }
+
+    [Tool("file_view_pdf_page", ToolEffect.Read)]
+    [Description("Muestra al modelo una página de un PDF como imagen, para leer páginas escaneadas o sin capa de texto (hasText=false en file_read_pdf), planos y tablas dibujadas. Una página por llamada. Requiere un modelo con visión.")]
+    public async Task<IList<AIContent>> ViewPdfPageAsync(
+        [Description("Alias del destino.")] string target,
+        [Description("Fichero PDF relativo al destino, con '/'.")] string path,
+        [Description("Página a ver, empezando en 1.")] int page = 1,
+        CancellationToken cancellationToken = default)
+    {
+        var (root, fullPath, stream) = await OpenDocumentAsync(target, path, FileFormat.Pdf, cancellationToken).ConfigureAwait(false);
+        await using var _ = stream;
+
+        if (page < 1)
+        {
+            throw new ToolException("invalid_argument", "page must be 1 or greater.");
+        }
+
+        int pageCount;
+        PreparedImage image;
+        try
+        {
+            (pageCount, image) = CanRenderPdf
+                ? RenderPdfPage(stream, page, _options.MaxImageDimension, cancellationToken)
+                : throw new ToolException("unsupported_platform", "Rendering PDF pages is not available on this system.");
+        }
+        catch (PDFtoImage.Exceptions.PdfPasswordProtectedException)
+        {
+            throw new ToolException("encrypted_file", $"'{path}' is password protected.");
+        }
+        catch (Exception ex) when (ex is not ToolException and not OperationCanceledException)
+        {
+            throw new ToolException("unreadable_file", $"Page {page} of '{path}' could not be rendered.");
+        }
+
+        var display = root.Display(fullPath);
+        return ImageResult(
+            i => $"Página {page} de {pageCount} de '{display}' ({i.MediaType}, {i.Width}x{i.Height} px, {i.Data.Length} bytes).",
+            image,
+            $"{Path.GetFileNameWithoutExtension(display)}-p{page}.png",
+            path);
+    }
+
+    /// <summary>PDFium ships native builds for these systems only.</summary>
+    [SupportedOSPlatformGuard("windows")]
+    [SupportedOSPlatformGuard("linux")]
+    [SupportedOSPlatformGuard("macos")]
+    private static bool CanRenderPdf => OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
+
+    [SupportedOSPlatform("windows")]
+    [SupportedOSPlatform("linux")]
+    [SupportedOSPlatform("macos")]
+    private static (int PageCount, PreparedImage Image) RenderPdfPage(Stream stream, int page, int maxDimension, CancellationToken cancellationToken)
+    {
+        var pageCount = PDFtoImage.Conversion.GetPageCount(stream, leaveOpen: true);
+        if (page > pageCount)
+        {
+            throw new ToolException("invalid_argument", $"The document has {pageCount} pages.");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // The longest side of the page gets the limit, so the text is as large as it can be.
+        stream.Position = 0;
+        var size = PDFtoImage.Conversion.GetPageSize(stream, page - 1, leaveOpen: true);
+        var options = new PDFtoImage.RenderOptions(
+            Width: size.Width >= size.Height ? maxDimension : null,
+            Height: size.Width >= size.Height ? null : maxDimension,
+            WithAspectRatio: true,
+            WithAnnotations: true,
+            BackgroundColor: SkiaSharp.SKColors.White);
+
+        stream.Position = 0;
+        using var bitmap = PDFtoImage.Conversion.ToImage(stream, page - 1, leaveOpen: true, password: null, options);
+        return (pageCount, ImageEncoding.Encode(bitmap, maxDimension, preferJpeg: false));
+    }
+
+    /// <summary>A text line that says what the image is, then the image, within the byte limit.</summary>
+    private List<AIContent> ImageResult(Func<PreparedImage, string> caption, PreparedImage image, string name, string path)
+    {
+        if (image.Data.Length > _options.MaxImageBytes && image.MediaType != "image/jpeg")
+        {
+            image = ImageEncoding.AsJpeg(image);
+        }
+
+        if (image.Data.Length > _options.MaxImageBytes)
+        {
+            throw new ToolException(
+                "file_too_large",
+                $"The image of '{path}' has {image.Data.Length} bytes even reduced, and the limit is {_options.MaxImageBytes}.");
+        }
+
         return
         [
-            new TextContent($"Imagen '{display}' ({mediaType}, {data.Length} bytes)."),
-            new DataContent(data, mediaType) { Name = Path.GetFileName(display) },
+            new TextContent(caption(image)),
+            new DataContent(image.Data, image.MediaType) { Name = name },
         ];
     }
 
@@ -293,8 +394,8 @@ public sealed partial class FilesSkill
     {
         FileFormat.Pdf => $"'{path}' is a PDF: use file_read_pdf.",
         FileFormat.Spreadsheet => $"'{path}' is a spreadsheet: use file_read_sheet.",
-        FileFormat.Png or FileFormat.Jpeg or FileFormat.Gif or FileFormat.Webp => $"'{path}' is an image: use file_view_image.",
-        FileFormat.OtherImage => $"'{path}' is an image in a format the models do not accept (only PNG, JPEG, GIF and WebP).",
+        FileFormat.Png or FileFormat.Jpeg or FileFormat.Gif or FileFormat.Webp or FileFormat.Bmp => $"'{path}' is an image: use file_view_image.",
+        FileFormat.Tiff => $"'{path}' is a TIFF image, which no tool reads.",
         FileFormat.WordDocument => $"'{path}' is a Word document: use file_read_word.",
         _ when isText => $"'{path}' is a text file: use file_read.",
         _ => $"'{path}' is a binary file in a format no tool reads.",

@@ -25,7 +25,9 @@ Fuerzas en juego:
    **bloques** en orden de lectura (párrafos, elementos de lista y filas de tabla con las celdas
    separadas por ` | `), con continuación (`nextBlock`). Cada bloque trae el nombre de su estilo
    (`heading 1`, que Word guarda en inglés sea cual sea su idioma), para que el modelo vea la
-   estructura. Los párrafos vacíos no cuentan. Lee también el contenido de los controles de
+   estructura. Con `headingsOnly` devuelve solo los títulos con su número de bloque, para ver el
+   índice de un documento largo sin llenar el contexto (en la prueba con qwen4, leer un informe de
+   611 bloques entero para sacar sus títulos llenó los 32k de contexto). Los párrafos vacíos no cuentan. Lee también el contenido de los controles de
    contenido. No lee encabezados, pies, notas ni comentarios, y no muestra el texto borrado con
    control de cambios.
 2. **`file_search` busca también dentro de PDF, hojas de cálculo y Word.** Cada coincidencia dice

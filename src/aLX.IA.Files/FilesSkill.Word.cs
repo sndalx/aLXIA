@@ -10,12 +10,13 @@ namespace aLX.IA.Files;
 public sealed partial class FilesSkill
 {
     [Tool("file_read_word", ToolEffect.Read)]
-    [Description("Lee el texto de un documento de Word (.docx o .docm) de un destino, por bloques en orden: párrafos, elementos de lista y filas de tabla (celdas separadas por ' | '). 'style' es el estilo del párrafo, por ejemplo 'heading 1' para un título. Si 'truncated' es true, sigue pidiendo desde 'nextBlock'. No lee encabezados, pies de página, notas ni comentarios.")]
+    [Description("Lee el texto de un documento de Word (.docx o .docm) de un destino, por bloques en orden: párrafos, elementos de lista y filas de tabla (celdas separadas por ' | '). 'style' es el estilo del párrafo, por ejemplo 'heading 1' para un título. Con headingsOnly=true devuelve solo los títulos, con su número de bloque: úsalo para ver el índice de un documento largo antes de leer una parte. Si 'truncated' es true, sigue pidiendo desde 'nextBlock'. No lee encabezados, pies de página, notas ni comentarios.")]
     public async Task<WordContent> ReadWordAsync(
         [Description("Alias del destino.")] string target,
         [Description("Fichero de Word relativo al destino, con '/'.")] string path,
         [Description("Primer bloque a leer, empezando en 1.")] int firstBlock = 1,
         [Description("Número máximo de bloques a leer.")] int maxBlocks = 200,
+        [Description("Si es true, devuelve solo los títulos (estilos 'heading N', 'Title' y 'Subtitle').")] bool headingsOnly = false,
         CancellationToken cancellationToken = default)
     {
         var (root, fullPath, stream) = await OpenDocumentAsync(target, path, FileFormat.WordDocument, cancellationToken).ConfigureAwait(false);
@@ -30,12 +31,12 @@ public sealed partial class FilesSkill
         var budget = _options.MaxReadBytes;
         var blocks = new List<WordBlock>();
         var blockCount = 0;
-        var truncated = false;
+        int? nextBlock = null;
 
         foreach (var block in ReadWordBlocks(stream, path, cancellationToken))
         {
             blockCount++;
-            if (blockCount < firstBlock || truncated)
+            if (blockCount < firstBlock || nextBlock is not null || (headingsOnly && !IsHeading(block.Style)))
             {
                 continue;
             }
@@ -45,13 +46,15 @@ public sealed partial class FilesSkill
             if (blocks.Count == blockLimit || (size > budget && blocks.Count > 0))
             {
                 // Keep counting so the model knows how long the document is.
-                truncated = true;
+                nextBlock = block.Block;
                 continue;
             }
 
             blocks.Add(block);
             budget -= size;
         }
+
+        var truncated = nextBlock is not null;
 
         if (firstBlock > Math.Max(blockCount, 1))
         {
@@ -64,8 +67,14 @@ public sealed partial class FilesSkill
             blockCount,
             blocks,
             truncated,
-            truncated ? firstBlock + blocks.Count : null);
+            nextBlock);
     }
+
+    private static bool IsHeading(string? style) =>
+        style is not null
+        && (style.StartsWith("heading", StringComparison.OrdinalIgnoreCase)
+            || style.Equals("Title", StringComparison.OrdinalIgnoreCase)
+            || style.Equals("Subtitle", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// The blocks of the document body in reading order, numbered from 1. Empty paragraphs are left
