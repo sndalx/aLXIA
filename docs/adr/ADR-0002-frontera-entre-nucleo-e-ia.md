@@ -1,6 +1,6 @@
 # ADR-0002 — El núcleo depende de las abstracciones de Microsoft.Extensions.AI, y de ningún proveedor ni protocolo
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado
 - **Fecha:** 2026-12-07
 - **Decisores:** Alexander
 
