@@ -31,6 +31,28 @@ public sealed record FileContent(
     public int? ItemCount => LineCount;
 }
 
+/// <param name="Extension">Extension in lower case with its dot, or an empty string for files without one.</param>
+public sealed record ExtensionCount(string Extension, int Files, long Bytes);
+
+/// <param name="Files">Paths of the files, relative to the target. Cut at a limit when <paramref name="Truncated"/> is true.</param>
+/// <param name="FileCount">Number of files scanned, listed or not.</param>
+/// <param name="TotalBytes">Size of the files scanned.</param>
+/// <param name="Extensions">Files and bytes per extension, over every file scanned.</param>
+/// <param name="Truncated">True when <paramref name="Files"/> does not list every file scanned.</param>
+/// <param name="ScanComplete">False when the scan itself stopped at its limit, so the counts are partial.</param>
+public sealed record FileTree(
+    string Target,
+    string Path,
+    IReadOnlyList<string> Files,
+    int FileCount,
+    long TotalBytes,
+    IReadOnlyList<ExtensionCount> Extensions,
+    bool Truncated,
+    bool ScanComplete) : IBoundedResult
+{
+    public int? ItemCount => FileCount;
+}
+
 public sealed record FileMatch(string Path, int Line, string Text);
 
 /// <param name="FilesSearched">Number of files opened.</param>

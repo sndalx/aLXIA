@@ -10,7 +10,20 @@ using Microsoft.Extensions.Configuration;
 using OllamaSharp;
 
 Console.OutputEncoding = Encoding.UTF8;
-Console.InputEncoding = Encoding.UTF8;
+
+// On a Windows console, UTF-8 input loses accented characters; UTF-16 makes .NET read them properly.
+Console.InputEncoding = OperatingSystem.IsWindows() && !Console.IsInputRedirected ? Encoding.Unicode : Encoding.UTF8;
+
+// Ctrl+C cancels the question in progress instead of closing the console.
+CancellationTokenSource? currentTurn = null;
+Console.CancelKeyPress += (_, e) =>
+{
+    if (currentTurn is { } turn)
+    {
+        e.Cancel = true;
+        turn.Cancel();
+    }
+};
 
 var settings = new ConfigurationBuilder()
     .SetBasePath(AppContext.BaseDirectory)
@@ -123,13 +136,37 @@ while (true)
 
     var started = Stopwatch.GetTimestamp();
     List<ChatResponseUpdate> updates = [];
+    var answered = false;
+    using var turn = new CancellationTokenSource();
+    currentTurn = turn;
+
+    Dim("  esperando al modelo (Ctrl+C cancela la pregunta)…");
     try
     {
-        await foreach (var update in client.GetStreamingResponseAsync(history, chatOptions))
+        await foreach (var update in client.GetStreamingResponseAsync(history, chatOptions, turn.Token))
         {
             updates.Add(update);
-            Console.Write(update.Text);
+
+            // What the model reasons before answering or calling a tool, so a slow turn is not a blank screen.
+            foreach (var reasoning in update.Contents.OfType<TextReasoningContent>())
+            {
+                Console.ForegroundColor = ConsoleColor.DarkGray;
+                Console.Write(reasoning.Text);
+                Console.ResetColor();
+            }
+
+            if (!string.IsNullOrEmpty(update.Text))
+            {
+                answered = true;
+                Console.Write(update.Text);
+            }
         }
+    }
+    catch (OperationCanceledException) when (turn.IsCancellationRequested)
+    {
+        history.RemoveAt(history.Count - 1);
+        Dim("\n  Pregunta cancelada.");
+        continue;
     }
     catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
     {
@@ -139,16 +176,37 @@ while (true)
         Console.ResetColor();
         continue;
     }
+    finally
+    {
+        currentTurn = null;
+    }
 
     history.AddMessages(updates);
 
+    // Providers report usage per model call; the last one is the size the conversation has reached.
     var usage = updates.SelectMany(u => u.Contents).OfType<UsageContent>().LastOrDefault()?.Details;
-    Console.ForegroundColor = ConsoleColor.DarkGray;
     Console.WriteLine();
-    Console.WriteLine(
+    Dim(
         $"  ({Stopwatch.GetElapsedTime(started).TotalSeconds:0.0} s" +
         (usage is null ? ")" : $", {usage.InputTokenCount} tokens de entrada, {usage.OutputTokenCount} de salida)"));
-    Console.ResetColor();
+
+    var contextFull = provider == "ollama" && usage?.InputTokenCount >= settings.Ollama.ContextLength * 0.9;
+    if (contextFull || !answered)
+    {
+        Console.ForegroundColor = ConsoleColor.DarkYellow;
+        Console.WriteLine(contextFull
+            ? $"  La conversación ha llenado el contexto del modelo ({settings.Ollama.ContextLength} tokens) y ya no ve el principio. " +
+              "Usa /nuevo, o sube Ollama:ContextLength."
+            : "  El modelo terminó sin escribir una respuesta. Prueba a reformular la pregunta o usa /nuevo.");
+        Console.ResetColor();
+    }
 }
 
 return 0;
+
+static void Dim(string text)
+{
+    Console.ForegroundColor = ConsoleColor.DarkGray;
+    Console.WriteLine(text);
+    Console.ResetColor();
+}

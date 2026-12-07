@@ -26,7 +26,7 @@ public sealed class FilesSkill
         _options = options;
         _roots = options.Targets.ToDictionary(
             target => target.Key,
-            target => new FileRoot(target.Key, target.Value.Root, options.DeniedNames),
+            target => new FileRoot(target.Key, target.Value.Root, options.DeniedNames, options.IgnoredNames),
             StringComparer.OrdinalIgnoreCase);
     }
 
@@ -70,6 +70,81 @@ public sealed class FilesSkill
         }
 
         return new FileListing(target, root.Display(directory.FullName), entries, truncated);
+    }
+
+    [Tool("file_tree", ToolEffect.Read)]
+    [Description("Recorre una carpeta de un destino con todas sus subcarpetas en una sola llamada. Devuelve las rutas de los ficheros y un recuento de ficheros y bytes por extensión. Úsala para ver la estructura completa o hacer estadísticas, en vez de listar carpeta a carpeta.")]
+    public FileTree Tree(
+        [Description("Alias del destino.")] string target,
+        [Description("Carpeta relativa al destino, con '/'. Vacío para todo el destino.")] string path = "")
+    {
+        var root = GetRoot(target);
+        var start = new DirectoryInfo(root.Resolve(path));
+        if (!start.Exists)
+        {
+            throw NotFound(path, File.Exists(start.FullName) ? "not_a_directory" : "not_found");
+        }
+
+        var files = new List<string>();
+        var extensions = new Dictionary<string, (int Files, long Bytes)>(StringComparer.Ordinal);
+        var fileCount = 0;
+        long totalBytes = 0;
+        var scanComplete = true;
+        var pending = new Stack<DirectoryInfo>();
+        pending.Push(start);
+
+        while (pending.Count > 0 && scanComplete)
+        {
+            var directory = pending.Pop();
+            List<FileSystemInfo> entries;
+            try
+            {
+                entries = [.. directory.EnumerateFileSystemInfos().Where(root.IsVisible)];
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                continue;
+            }
+
+            foreach (var subdirectory in entries.OfType<DirectoryInfo>().OrderByDescending(d => d.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                pending.Push(subdirectory);
+            }
+
+            foreach (var file in entries.OfType<FileInfo>().OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                if (fileCount == _options.MaxTreeScannedFiles)
+                {
+                    scanComplete = false;
+                    break;
+                }
+
+                fileCount++;
+                totalBytes += file.Length;
+
+                var extension = file.Extension.ToLowerInvariant();
+                var count = extensions.GetValueOrDefault(extension);
+                extensions[extension] = (count.Files + 1, count.Bytes + file.Length);
+
+                if (files.Count < _options.MaxTreeFiles)
+                {
+                    files.Add(root.Display(file.FullName));
+                }
+            }
+        }
+
+        return new FileTree(
+            target,
+            root.Display(start.FullName),
+            files,
+            fileCount,
+            totalBytes,
+            [.. extensions
+                .OrderByDescending(e => e.Value.Files)
+                .ThenBy(e => e.Key, StringComparer.Ordinal)
+                .Select(e => new ExtensionCount(e.Key, e.Value.Files, e.Value.Bytes))],
+            Truncated: files.Count < fileCount || !scanComplete,
+            ScanComplete: scanComplete);
     }
 
     [Tool("file_read", ToolEffect.Read)]

@@ -25,6 +25,21 @@ public sealed class FilesSkillOptions
         "id_rsa*", "id_ed25519*", "secrets.json", "appsettings.*.json",
     ];
 
+    /// <summary>
+    /// Names left out of listings, trees and searches because they are noise for a model (build
+    /// output, caches). Unlike <see cref="DeniedNames"/>, they can still be opened by exact path.
+    /// </summary>
+    public List<string> IgnoredNames { get; } =
+    [
+        "bin", "obj", "node_modules", "packages", "TestResults", ".vs", ".idea", ".vscode", "__pycache__",
+    ];
+
+    /// <summary>Most file paths one <c>file_tree</c> call lists. The counts cover every file scanned.</summary>
+    public int MaxTreeFiles { get; set; } = 300;
+
+    /// <summary>Most files one <c>file_tree</c> call scans.</summary>
+    public int MaxTreeScannedFiles { get; set; } = 20_000;
+
     /// <summary>Most entries one <c>file_list</c> call returns.</summary>
     public int MaxEntries { get; set; } = 200;
 

@@ -15,8 +15,9 @@ internal sealed class FileRoot
 
     private readonly string _root;
     private readonly IReadOnlyList<string> _deniedNames;
+    private readonly IReadOnlyList<string> _ignoredNames;
 
-    public FileRoot(string alias, string root, IReadOnlyList<string> deniedNames)
+    public FileRoot(string alias, string root, IReadOnlyList<string> deniedNames, IReadOnlyList<string> ignoredNames)
     {
         if (!Path.IsPathFullyQualified(root))
         {
@@ -30,6 +31,7 @@ internal sealed class FileRoot
         }
 
         _deniedNames = deniedNames;
+        _ignoredNames = ignoredNames;
     }
 
     /// <summary>Returns the full path for a path relative to the root, or throws a <see cref="ToolException"/>.</summary>
@@ -70,9 +72,11 @@ internal sealed class FileRoot
         return relative == "." ? "" : relative.Replace('\\', '/');
     }
 
-    public bool IsDenied(string name)
+    public bool IsDenied(string name) => Matches(_deniedNames, name);
+
+    private static bool Matches(IReadOnlyList<string> patterns, string name)
     {
-        foreach (var pattern in _deniedNames)
+        foreach (var pattern in patterns)
         {
             if (FileSystemName.MatchesSimpleExpression(pattern, name, ignoreCase: true))
             {
@@ -83,9 +87,14 @@ internal sealed class FileRoot
         return false;
     }
 
-    /// <summary>True for an entry that may be listed or searched: not a link and not a denied name.</summary>
+    /// <summary>
+    /// True for an entry that is listed and searched: not a link, not a denied name and not an
+    /// ignored one (build output and the like, which can still be opened by its exact path).
+    /// </summary>
     public bool IsVisible(FileSystemInfo entry) =>
-        !entry.Attributes.HasFlag(FileAttributes.ReparsePoint) && !IsDenied(entry.Name);
+        !entry.Attributes.HasFlag(FileAttributes.ReparsePoint)
+        && !IsDenied(entry.Name)
+        && !Matches(_ignoredNames, entry.Name);
 
     private static string[] Split(string? relativePath)
     {

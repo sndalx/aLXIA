@@ -22,7 +22,7 @@ public sealed class OllamaSettings
 
     public string Model { get; set; } = "qwen4:35b-a3b";
 
-    public int ContextLength { get; set; } = 8192;
+    public int ContextLength { get; set; } = 16384;
 }
 
 public sealed class AnthropicSettings

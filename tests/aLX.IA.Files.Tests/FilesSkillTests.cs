@@ -19,7 +19,9 @@ public sealed class FilesSkillTests : IDisposable
         _outside = Path.Combine(_base, "outside");
         Directory.CreateDirectory(Path.Combine(_root, "docs", "sub"));
         Directory.CreateDirectory(Path.Combine(_root, ".git"));
+        Directory.CreateDirectory(Path.Combine(_root, "bin"));
         Directory.CreateDirectory(_outside);
+        File.WriteAllText(Path.Combine(_root, "bin", "salida.txt"), "bomba compilada\n");
 
         File.WriteAllText(Path.Combine(_root, "README.md"), "Proyecto de prueba\nsegunda línea\n");
         File.WriteAllLines(Path.Combine(_root, "docs", "manual.md"), Enumerable.Range(1, 10).Select(i => $"línea {i}"));
@@ -169,6 +171,41 @@ public sealed class FilesSkillTests : IDisposable
     }
 
     [Fact]
+    public async Task The_tree_lists_every_file_once_and_counts_by_extension()
+    {
+        var tree = _skill.Tree("docs");
+
+        Assert.Equal(
+            ["imagen.bin", "README.md", "docs/manual.md", "docs/sub/notas.txt", "docs/sub/otras.md"],
+            tree.Files);
+        Assert.Equal(5, tree.FileCount);
+        Assert.Equal(
+            [(".md", 3), (".bin", 1), (".txt", 1)],
+            tree.Extensions.Select(e => (e.Extension, e.Files)));
+        Assert.False(tree.Truncated);
+        Assert.True(tree.ScanComplete);
+
+        // Build output is left out of trees and searches, but can still be read by its exact path.
+        Assert.Equal("bomba compilada\n", (await _skill.ReadAsync("docs", "bin/salida.txt", cancellationToken: Ct)).Text);
+
+        Assert.Equal(["docs/sub/notas.txt", "docs/sub/otras.md"], _skill.Tree("docs", "docs/sub").Files);
+    }
+
+    [Fact]
+    public void A_tree_over_the_limit_keeps_exact_counts()
+    {
+        _options.MaxTreeFiles = 2;
+
+        var tree = _skill.Tree("docs");
+
+        Assert.Equal(2, tree.Files.Count);
+        Assert.Equal(5, tree.FileCount);
+        Assert.Equal(5, tree.Extensions.Sum(e => e.Files));
+        Assert.True(tree.Truncated);
+        Assert.True(tree.ScanComplete);
+    }
+
+    [Fact]
     public async Task Links_are_not_followed_out_of_the_root()
     {
         var link = Path.Combine(_root, "enlace");
@@ -199,7 +236,7 @@ public sealed class FilesSkillTests : IDisposable
             .CreateFunctions(() => new InvocationContext("alexander", "test", "none", "c1"))
             .ToDictionary(f => f.Name);
 
-        Assert.Equal(["file_list", "file_list_targets", "file_read", "file_search"], functions.Keys.Order());
+        Assert.Equal(["file_list", "file_list_targets", "file_read", "file_search", "file_tree"], functions.Keys.Order());
         Assert.All(catalog.Tools, tool => Assert.Equal(ToolEffect.Read, tool.Effect));
 
         var result = (JsonElement)(await functions["file_read"].InvokeAsync(
