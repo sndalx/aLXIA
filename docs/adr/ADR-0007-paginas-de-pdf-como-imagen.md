@@ -1,6 +1,6 @@
 # ADR-0007 — Las páginas escaneadas de un PDF se leen con el modelo de visión
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado
 - **Fecha:** 2026-12-07
 - **Decisores:** Alexander
 

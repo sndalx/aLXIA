@@ -1,6 +1,6 @@
 # ADR-0006 — La habilidad de ficheros lee Word y busca dentro de PDF, Excel y Word
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado
 - **Fecha:** 2026-12-07
 - **Decisores:** Alexander
 
