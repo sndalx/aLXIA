@@ -35,8 +35,9 @@ Fuerzas en juego:
    primera vez".
 5. **Credenciales:** clave privada (preferida) o usuario y contraseña. Con contraseña se ofrecen los
    métodos `password` y `keyboard-interactive` (este solo responde a las preguntas ocultas). La
-   contraseña y la frase de paso se leen siempre de variables de entorno, nunca del fichero de
-   configuración. La huella del servidor es obligatoria en los dos casos. Los errores no muestran el host ni las
+   contraseña y la frase de paso son secretos que se piden por nombre en cada llamada
+   ([ADR-0011](./ADR-0011-secretos-por-nombre.md)), nunca valores en el fichero de configuración. La
+   huella del servidor es obligatoria en los dos casos. Los errores no muestran el host ni las
    credenciales.
 6. **Límites:** 10 s para conectar, 30 s por comando (después se cancela) y 32 KB de cada salida.
    Si una salida se corta, se guarda el final, que en un log es lo reciente.

@@ -142,6 +142,37 @@ public sealed class HttpSkillTests : IDisposable
         Assert.Throws<ArgumentException>(() => new HttpSkill(options));
     }
 
+    [Fact]
+    public async Task A_header_secret_is_asked_on_every_call_and_a_missing_one_stops_the_call()
+    {
+        var secrets = new Secrets();
+        var options = new HttpSkillOptions { Secrets = secrets };
+        var api = new HttpTarget { BaseAddress = new Uri("https://api.test/v1/") };
+        api.HeaderSecrets["Authorization"] = "gmao/token";
+        options.Targets["gmao"] = api;
+        using var skill = new HttpSkill(options, _handler);
+
+        secrets.Value = "Bearer PRIMERO";
+        await skill.GetAsync("gmao", "equipos", Ct);
+        secrets.Value = "Bearer ROTADO";
+        await skill.GetAsync("gmao", "equipos", Ct);
+
+        Assert.Equal(["Bearer PRIMERO", "Bearer ROTADO"], _handler.Requests.Select(r => r.Headers.Authorization!.ToString()));
+
+        secrets.Value = null;
+        var exception = await Assert.ThrowsAsync<ToolException>(() => skill.GetAsync("gmao", "equipos", Ct));
+        Assert.Equal("secret_missing", exception.Code);
+        Assert.Equal(2, _handler.Requests.Count);
+    }
+
+    private sealed class Secrets : aLX.IA.Secrets.ISecretResolver
+    {
+        public string? Value { get; set; }
+
+        public ValueTask<string?> GetSecretAsync(string name, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(name == "gmao/token" ? Value : null);
+    }
+
     private static HttpResponseMessage Text(HttpStatusCode status, string body, string mediaType) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, mediaType) };
 

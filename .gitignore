@@ -488,3 +488,7 @@ $RECYCLE.BIN/
 
 # Configuración local de los anfitriones (rutas y ajustes propios de cada equipo)
 appsettings.Local.json
+
+# Secrets in plain text (keep only the sops-encrypted copy, *.enc.json)
+secretos.json
+secrets.json

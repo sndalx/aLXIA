@@ -91,18 +91,34 @@ claves) quedan fuera siempre, por seguridad.
 
 Cada llamada queda en `%LOCALAPPDATA%\aLXIA\audit.jsonl`, una línea JSON por llamada.
 
-### Bases de datos
+### Secretos
 
-La cadena de conexión nunca va en un fichero: se guarda en una variable de entorno, y en la
-configuración solo va su nombre.
+Las contraseñas y los tokens nunca van en la configuración: en ella solo va el **nombre** del
+secreto, como `vps-prod/password` ([ADR-0011](docs/adr/ADR-0011-secretos-por-nombre.md)). El valor
+se busca primero en el fichero `SecretsFile`, si lo hay, y luego en una variable de entorno con el
+nombre en mayúsculas y `_` (`VPS_PROD_PASSWORD`). En Linux, el fichero puede ir cifrado con sops y
+age, y descifrarse solo mientras corre el proceso:
 
 ```json
-{ "Database": { "Targets": { "vps": { "ConnectionStringVariable": "ALXIA_PG_VPS", "Description": "Base de pruebas del VPS" } } } }
+{ "vps-prod": { "password": "..." }, "pg-vps": { "password": "..." }, "gmao": { "token": "Bearer ..." } }
 ```
 
-```powershell
-$env:ALXIA_PG_VPS = "Host=mi-vps;Database=gmao;Username=alxia_lector;Password=..."
+```bash
+sops exec-file secretos.enc.json 'dotnet aLX.IA.McpServer.dll --SecretsFile {}'
 ```
+
+Los nombres antiguos (`ConnectionStringVariable`, `HeaderVariables`, `PasswordVariable` y
+`PassphraseVariable`) siguen valiendo: el nombre de una variable de entorno también es un nombre de
+secreto.
+
+### Bases de datos
+
+La cadena de conexión va sin contraseña, y la contraseña es un secreto:
+
+```json
+{ "Database": { "Targets": { "vps": { "ConnectionString": "Host=mi-vps;Database=gmao;Username=alxia_lector", "PasswordSecret": "pg-vps/password", "Description": "Base de pruebas del VPS" } } } }
+```
+
 
 El usuario debería ser un rol que solo pueda leer: el script está en
 [`docs/sql/rol-solo-lectura.sql`](docs/sql/rol-solo-lectura.sql). Las pruebas de integración usan la
@@ -111,10 +127,10 @@ variable `ALXIA_TEST_PG` con la misma forma; sin ella se omiten.
 ### API HTTP
 
 Cada API es una dirección base; el modelo solo pide rutas bajo ella. Los valores de las cabeceras
-(tokens) van en variables de entorno, y en la configuración solo su nombre.
+(tokens) son secretos, y en la configuración solo va su nombre.
 
 ```json
-{ "Http": { "Targets": { "gmao": { "BaseAddress": "https://mi-vps/api/v1/", "Description": "API de la GMAO", "HeaderVariables": { "Authorization": "ALXIA_GMAO_TOKEN" } } } } }
+{ "Http": { "Targets": { "gmao": { "BaseAddress": "https://mi-vps/api/v1/", "Description": "API de la GMAO", "HeaderSecrets": { "Authorization": "gmao/token" } } } } }
 ```
 
 ### Servidores por SSH
@@ -147,8 +163,8 @@ con `ssh-keyscan mi-vps | ssh-keygen -lf -`.
 }
 ```
 
-Para entrar con usuario y contraseña, quita `PrivateKeyPath` y pon `"PasswordVariable": "ALXIA_VPS_PASSWORD"`:
-la contraseña se lee de esa variable de entorno y nunca se escribe en la configuración.
+Para entrar con usuario y contraseña, quita `PrivateKeyPath` y pon `"PasswordSecret": "vps-prod/password"`:
+la contraseña nunca se escribe en la configuración.
 
 Las pruebas de integración usan `ALXIA_TEST_SSH_HOST`, `ALXIA_TEST_SSH_USER`, `ALXIA_TEST_SSH_HOSTKEY`
 y `ALXIA_TEST_SSH_KEY` (ruta de la clave) o `ALXIA_TEST_SSH_PASSWORD`; sin ellas se omiten.

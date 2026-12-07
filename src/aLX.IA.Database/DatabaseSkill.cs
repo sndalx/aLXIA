@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Text;
 using Npgsql;
+using aLX.IA.Secrets;
 
 namespace aLX.IA.Database;
 
@@ -44,10 +45,27 @@ public sealed class DatabaseSkill : IAsyncDisposable, IDisposable
                 throw new ArgumentException($"The connection string of database target '{alias}' is not valid.", nameof(options));
             }
 
+            if (target.PasswordSecret is not null && !string.IsNullOrEmpty(builder.Password))
+            {
+                Dispose();
+                throw new ArgumentException($"Database target '{alias}' has a password in its connection string and a password secret: keep only one.", nameof(options));
+            }
+
             builder.ApplicationName = "aLXIA";
             builder.Timeout = (int)Math.Ceiling(options.ConnectTimeout.TotalSeconds);
             builder.CommandTimeout = (int)Math.Ceiling(options.StatementTimeout.TotalSeconds) + 5;
-            _sources[alias] = NpgsqlDataSource.Create(builder);
+            var sourceBuilder = new NpgsqlDataSourceBuilder(builder.ConnectionString);
+            if (target.PasswordSecret is { } passwordSecret)
+            {
+                // Asked each time a physical connection opens, so a rotated password is picked up.
+                var secrets = options.Secrets;
+                var name = alias;
+                sourceBuilder.UsePasswordProvider(
+                    _ => secrets.GetRequiredSecretAsync(passwordSecret, name).AsTask().GetAwaiter().GetResult(),
+                    (_, cancellationToken) => secrets.GetRequiredSecretAsync(passwordSecret, name, cancellationToken));
+            }
+
+            _sources[alias] = sourceBuilder.Build();
         }
     }
 

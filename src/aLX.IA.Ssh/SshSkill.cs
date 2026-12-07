@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Renci.SshNet;
 using Renci.SshNet.Common;
+using aLX.IA.Secrets;
 
 namespace aLX.IA.Ssh;
 
@@ -83,7 +84,7 @@ public sealed class SshSkill
                 throw new ArgumentException($"SSH target '{alias}' needs the fingerprint of its host key.", nameof(options));
             }
 
-            if (string.IsNullOrEmpty(target.PrivateKeyPath) && string.IsNullOrEmpty(target.Password))
+            if (string.IsNullOrEmpty(target.PrivateKeyPath) && string.IsNullOrEmpty(target.Password) && string.IsNullOrEmpty(target.PasswordSecret))
             {
                 throw new ArgumentException($"SSH target '{alias}' needs a private key or a password.", nameof(options));
             }
@@ -135,11 +136,13 @@ public sealed class SshSkill
         var values = (arguments ?? []).ToDictionary(a => a.Key, a => AsText(a.Key, a.Value), StringComparer.Ordinal);
         var commandLine = SshCommandLine.Render(name, definition, values);
 
+        var credentials = await ResolveCredentialsAsync(alias, server, cancellationToken).ConfigureAwait(false);
+
         var started = Stopwatch.GetTimestamp();
         var hostKeyRejected = false;
         try
         {
-            using var client = new SshClient(CreateConnectionInfo(alias, server));
+            using var client = new SshClient(CreateConnectionInfo(alias, server, credentials));
             client.HostKeyReceived += (_, e) =>
             {
                 e.CanTrust = SameFingerprint(e.FingerPrintSHA256, server.HostKeySha256);
@@ -184,16 +187,28 @@ public sealed class SshSkill
         }
     }
 
-    private ConnectionInfo CreateConnectionInfo(string alias, SshTarget server)
+    /// <summary>The password and passphrase of a call: the literal values, or their secrets resolved now.</summary>
+    private async Task<(string? Password, string? Passphrase)> ResolveCredentialsAsync(string alias, SshTarget server, CancellationToken cancellationToken)
+    {
+        var password = server.PasswordSecret is { } passwordSecret
+            ? await _options.Secrets.GetRequiredSecretAsync(passwordSecret, alias, cancellationToken).ConfigureAwait(false)
+            : server.Password;
+        var passphrase = server.PassphraseSecret is { } passphraseSecret
+            ? await _options.Secrets.GetRequiredSecretAsync(passphraseSecret, alias, cancellationToken).ConfigureAwait(false)
+            : server.PrivateKeyPassphrase;
+        return (password, passphrase);
+    }
+
+    private ConnectionInfo CreateConnectionInfo(string alias, SshTarget server, (string? Password, string? Passphrase) credentials)
     {
         var methods = new List<AuthenticationMethod>();
         if (!string.IsNullOrEmpty(server.PrivateKeyPath))
         {
             try
             {
-                var key = string.IsNullOrEmpty(server.PrivateKeyPassphrase)
+                var key = string.IsNullOrEmpty(credentials.Passphrase)
                     ? new PrivateKeyFile(server.PrivateKeyPath)
-                    : new PrivateKeyFile(server.PrivateKeyPath, server.PrivateKeyPassphrase);
+                    : new PrivateKeyFile(server.PrivateKeyPath, credentials.Passphrase);
                 methods.Add(new PrivateKeyAuthenticationMethod(server.Username, key));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SshException or ArgumentException or InvalidOperationException)
@@ -202,14 +217,13 @@ public sealed class SshSkill
             }
         }
 
-        if (!string.IsNullOrEmpty(server.Password))
+        if (credentials.Password is { Length: > 0 } password)
         {
-            methods.Add(new PasswordAuthenticationMethod(server.Username, server.Password));
+            methods.Add(new PasswordAuthenticationMethod(server.Username, password));
 
             // Some servers only offer keyboard-interactive. Answer its hidden prompts (the password)
             // and nothing else: an echoed prompt, such as a one-time code, gets an empty answer.
             var interactive = new KeyboardInteractiveAuthenticationMethod(server.Username);
-            var password = server.Password;
             interactive.AuthenticationPrompt += (_, e) =>
             {
                 foreach (var prompt in e.Prompts)

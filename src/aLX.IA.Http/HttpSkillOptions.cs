@@ -1,3 +1,5 @@
+using aLX.IA.Secrets;
+
 namespace aLX.IA.Http;
 
 /// <summary>An HTTP API the model may read, known to it only by its alias.</summary>
@@ -17,12 +19,21 @@ public sealed class HttpTarget
     /// values; the model, the audit log and the results never see them.
     /// </summary>
     public Dictionary<string, string> Headers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Headers whose value is a secret, by header name: <c>Authorization</c> to <c>gmao/token</c>.
+    /// Asked of <see cref="HttpSkillOptions.Secrets"/> on every call; never seen by the model.
+    /// </summary>
+    public Dictionary<string, string> HeaderSecrets { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class HttpSkillOptions
 {
     /// <summary>The allowed APIs, by alias. Any other host does not exist for the model.</summary>
     public Dictionary<string, HttpTarget> Targets { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Where the secrets named by the targets are kept. Environment variables by default.</summary>
+    public ISecretResolver Secrets { get; set; } = EnvironmentSecretResolver.Default;
 
     /// <summary>Longest a request may take, redirects included.</summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(30);

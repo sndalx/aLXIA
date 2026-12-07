@@ -31,3 +31,4 @@ Plantilla: [PLANTILLA_ADR.md](./PLANTILLA_ADR.md).
 | [0008](./ADR-0008-habilidad-de-base-de-datos.md) | Cómo consulta PostgreSQL la habilidad de base de datos | Propuesto |
 | [0009](./ADR-0009-habilidad-http.md) | Cómo lee API la habilidad HTTP | Propuesto |
 | [0010](./ADR-0010-habilidad-ssh.md) | Cómo ejecuta comandos la habilidad SSH | Propuesto |
+| [0011](./ADR-0011-secretos-por-nombre.md) | Las habilidades piden los secretos por nombre | Propuesto |

@@ -1,7 +1,9 @@
 using aLX.IA.Database;
 using aLX.IA.Files;
 using aLX.IA.Http;
+using aLX.IA.Secrets;
 using aLX.IA.Ssh;
+using Microsoft.Extensions.Configuration;
 
 namespace aLX.IA.ConsoleHost;
 
@@ -37,6 +39,8 @@ internal sealed class HostSkills : IAsyncDisposable
     /// <param name="warnings">Where to say which targets are left out. Standard error, so stdout stays clean for MCP.</param>
     public static HostSkills Create(ConsoleSettings settings, TextWriter warnings)
     {
+        var secrets = CreateSecretResolver(settings);
+
         // Files.
         var files = new FilesSkillOptions();
         if (settings.Files.IgnoredNames is { } ignoredNames)
@@ -55,42 +59,57 @@ internal sealed class HostSkills : IAsyncDisposable
             };
         }
 
-        // Databases: the connection string comes from an environment variable, never from a file.
-        var database = new DatabaseSkillOptions();
+        // Databases: the password (or the whole connection string) is a secret, never in a file.
+        var database = new DatabaseSkillOptions { Secrets = secrets };
         foreach (var (alias, target) in settings.Database.Targets)
         {
-            if (Environment.GetEnvironmentVariable(target.ConnectionStringVariable) is { Length: > 0 } connectionString)
+            var connectionStringSecret = target.ConnectionStringSecret ?? target.ConnectionStringVariable;
+            string? connectionString;
+            if (!string.IsNullOrEmpty(connectionStringSecret))
             {
-                database.Targets[alias] = new DatabaseTarget { ConnectionString = connectionString, Description = target.Description };
+                // The data source is built once, so a whole connection string is resolved now.
+                connectionString = secrets.GetSecretAsync(connectionStringSecret).AsTask().GetAwaiter().GetResult();
+                if (connectionString is null)
+                {
+                    warnings.WriteLine($"La base de datos '{alias}' no se usa: falta el secreto {connectionStringSecret}.");
+                    continue;
+                }
+            }
+            else if (!string.IsNullOrEmpty(target.ConnectionString))
+            {
+                connectionString = target.ConnectionString;
+                WarnIfMissing(secrets, warnings, $"La base de datos '{alias}'", target.PasswordSecret);
             }
             else
             {
-                warnings.WriteLine($"La base de datos '{alias}' no se usa: falta la variable de entorno {target.ConnectionStringVariable}.");
-            }
-        }
-
-        // HTTP APIs: header values (tokens) come from environment variables too.
-        var http = new HttpSkillOptions();
-        foreach (var (alias, target) in settings.Http.Targets)
-        {
-            var missing = target.HeaderVariables.Values.Where(v => string.IsNullOrEmpty(Environment.GetEnvironmentVariable(v))).ToList();
-            if (missing.Count > 0)
-            {
-                warnings.WriteLine($"La API '{alias}' no se usa: faltan las variables de entorno {string.Join(", ", missing)}.");
+                warnings.WriteLine($"La base de datos '{alias}' no se usa: no tiene ConnectionString ni ConnectionStringSecret.");
                 continue;
             }
 
-            var api = new HttpTarget { BaseAddress = new Uri(target.BaseAddress), Description = target.Description };
-            foreach (var (header, variable) in target.HeaderVariables)
+            database.Targets[alias] = new DatabaseTarget
             {
-                api.Headers[header] = Environment.GetEnvironmentVariable(variable)!;
+                ConnectionString = connectionString,
+                PasswordSecret = string.IsNullOrEmpty(connectionStringSecret) ? target.PasswordSecret : null,
+                Description = target.Description,
+            };
+        }
+
+        // HTTP APIs: header values (tokens) are secrets too, asked on every call.
+        var http = new HttpSkillOptions { Secrets = secrets };
+        foreach (var (alias, target) in settings.Http.Targets)
+        {
+            var api = new HttpTarget { BaseAddress = new Uri(target.BaseAddress), Description = target.Description };
+            foreach (var (header, secret) in target.HeaderVariables.Concat(target.HeaderSecrets))
+            {
+                api.HeaderSecrets[header] = secret;
             }
 
+            WarnIfMissing(secrets, warnings, $"La API '{alias}'", [.. api.HeaderSecrets.Values]);
             http.Targets[alias] = api;
         }
 
-        // SSH: a closed catalog of commands; passwords and passphrases come from environment variables.
-        var ssh = new SshSkillOptions();
+        // SSH: a closed catalog of commands; passwords and passphrases are secrets.
+        var ssh = new SshSkillOptions { Secrets = secrets };
         foreach (var (name, command) in settings.Ssh.Commands)
         {
             var definition = new SshCommandDefinition { CommandLine = command.CommandLine, Description = command.Description };
@@ -104,12 +123,14 @@ internal sealed class HostSkills : IAsyncDisposable
 
         foreach (var (alias, target) in settings.Ssh.Targets)
         {
-            var password = target.PasswordVariable is { } passwordVariable ? Environment.GetEnvironmentVariable(passwordVariable) : null;
-            if (string.IsNullOrEmpty(target.PrivateKeyPath) && string.IsNullOrEmpty(password))
+            var passwordSecret = target.PasswordSecret ?? target.PasswordVariable;
+            if (string.IsNullOrEmpty(target.PrivateKeyPath) && passwordSecret is null)
             {
-                warnings.WriteLine($"El servidor '{alias}' no se usa: no tiene clave privada y falta la variable de entorno {target.PasswordVariable ?? "de la contraseña (PasswordVariable)"}.");
+                warnings.WriteLine($"El servidor '{alias}' no se usa: no tiene clave privada ni PasswordSecret.");
                 continue;
             }
+
+            WarnIfMissing(secrets, warnings, $"El servidor '{alias}'", passwordSecret, target.PassphraseSecret ?? target.PassphraseVariable);
 
             var server = new SshTarget
             {
@@ -117,8 +138,8 @@ internal sealed class HostSkills : IAsyncDisposable
                 Port = target.Port,
                 Username = target.Username,
                 PrivateKeyPath = target.PrivateKeyPath is { } key ? Environment.ExpandEnvironmentVariables(key) : null,
-                PrivateKeyPassphrase = target.PassphraseVariable is { } passphrase ? Environment.GetEnvironmentVariable(passphrase) : null,
-                Password = string.IsNullOrEmpty(password) ? null : password,
+                PassphraseSecret = target.PassphraseSecret ?? target.PassphraseVariable,
+                PasswordSecret = passwordSecret,
                 HostKeySha256 = target.HostKeySha256,
                 Description = target.Description,
             };
@@ -131,6 +152,36 @@ internal sealed class HostSkills : IAsyncDisposable
             database.Targets.Count > 0 ? new DatabaseSkill(database) : null,
             http.Targets.Count > 0 ? new HttpSkill(http) : null,
             ssh.Targets.Count > 0 ? new SshSkill(ssh) : null);
+    }
+
+    /// <summary>
+    /// The secret file given in the settings, if any, and then the environment variables
+    /// (ADR-0011). The file is read once and is never written.
+    /// </summary>
+    private static ISecretResolver CreateSecretResolver(ConsoleSettings settings)
+    {
+        if (string.IsNullOrWhiteSpace(settings.SecretsFile))
+        {
+            return EnvironmentSecretResolver.Default;
+        }
+
+        // Read as a stream: sops exec-file hands over a named pipe, which can only be read once.
+        var path = Environment.ExpandEnvironmentVariables(settings.SecretsFile);
+        using var stream = File.OpenRead(path);
+        var file = new ConfigurationBuilder().AddJsonStream(stream).Build();
+        return new ChainedSecretResolver(new ConfigurationSecretResolver(file), EnvironmentSecretResolver.Default);
+    }
+
+    /// <summary>A missing secret makes the calls of that target fail; say so at start-up.</summary>
+    private static void WarnIfMissing(ISecretResolver secrets, TextWriter warnings, string subject, params string?[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!string.IsNullOrEmpty(name) && secrets.GetSecretAsync(name).AsTask().GetAwaiter().GetResult() is null)
+            {
+                warnings.WriteLine($"{subject} fallará hasta que exista el secreto {name}.");
+            }
+        }
     }
 
     /// <summary>Adds every configured skill to the catalog.</summary>

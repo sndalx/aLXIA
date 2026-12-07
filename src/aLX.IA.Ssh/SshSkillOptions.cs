@@ -1,3 +1,5 @@
+using aLX.IA.Secrets;
+
 namespace aLX.IA.Ssh;
 
 /// <summary>
@@ -45,7 +47,16 @@ public sealed class SshTarget
 
     public string? PrivateKeyPassphrase { get; set; }
 
+    /// <summary>Name of the secret with the passphrase of the key, instead of <see cref="PrivateKeyPassphrase"/>.</summary>
+    public string? PassphraseSecret { get; set; }
+
     public string? Password { get; set; }
+
+    /// <summary>
+    /// Name of the secret with the password, such as <c>vps-prod/password</c>, instead of
+    /// <see cref="Password"/>. Asked of <see cref="SshSkillOptions.Secrets"/> on every call.
+    /// </summary>
+    public string? PasswordSecret { get; set; }
 
     /// <summary>
     /// SHA-256 fingerprint of the server host key, as <c>ssh-keygen -lf</c> prints it
@@ -64,6 +75,9 @@ public sealed class SshSkillOptions
 {
     /// <summary>The allowed servers, by alias.</summary>
     public Dictionary<string, SshTarget> Targets { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Where the secrets named by the targets are kept. Environment variables by default.</summary>
+    public ISecretResolver Secrets { get; set; } = EnvironmentSecretResolver.Default;
 
     /// <summary>The command catalog, by name. Each target says which of them it allows.</summary>
     public Dictionary<string, SshCommandDefinition> Commands { get; } = new(StringComparer.Ordinal);

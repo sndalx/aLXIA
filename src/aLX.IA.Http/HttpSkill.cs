@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using aLX.IA.Secrets;
 
 namespace aLX.IA.Http;
 
@@ -90,6 +91,12 @@ public sealed class HttpSkill : IDisposable
         var baseAddress = WithTrailingSlash(api.BaseAddress);
         var address = Resolve(baseAddress, path ?? "");
 
+        var headers = new List<KeyValuePair<string, string>>(api.Headers);
+        foreach (var (name, secret) in api.HeaderSecrets)
+        {
+            headers.Add(new(name, await _options.Secrets.GetRequiredSecretAsync(secret, alias, cancellationToken).ConfigureAwait(false)));
+        }
+
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(_options.Timeout);
 
@@ -98,7 +105,7 @@ public sealed class HttpSkill : IDisposable
             for (var redirects = 0; ; redirects++)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, address);
-                foreach (var (name, value) in api.Headers)
+                foreach (var (name, value) in headers)
                 {
                     request.Headers.TryAddWithoutValidation(name, value);
                 }

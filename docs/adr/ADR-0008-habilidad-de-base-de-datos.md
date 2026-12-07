@@ -39,8 +39,8 @@ Fuerzas en juego:
    tipo que Npgsql no conozca no rompe la consulta.
 5. **La última defensa es el rol:** un usuario que solo tiene `SELECT` y `default_transaction_read_only
    = on`. El script está en [`docs/sql/rol-solo-lectura.sql`](../sql/rol-solo-lectura.sql).
-6. **Secretos:** la cadena de conexión la resuelve el anfitrión (la consola la lee de una variable
-   de entorno cuyo nombre está en la configuración). Ni el modelo, ni la auditoría, ni los errores
+6. **Secretos:** la contraseña se pide por nombre al almacén de secretos al abrir cada conexión
+   ([ADR-0011](./ADR-0011-secretos-por-nombre.md)), y la cadena de conexión va sin ella. Ni el modelo, ni la auditoría, ni los errores
    la ven: un fallo de conexión es `connection_failed` con el alias, sin host.
 7. **Errores útiles para corregir la consulta:** código SQLSTATE, mensaje, pista y posición del
    error contada sobre el SQL del modelo, no sobre el del cursor.

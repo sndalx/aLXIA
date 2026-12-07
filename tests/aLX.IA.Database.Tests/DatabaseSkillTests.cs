@@ -32,6 +32,30 @@ public sealed class DatabaseSkillTests
     }
 
     [Fact]
+    public async Task A_password_secret_is_asked_when_connecting_and_cannot_go_with_a_password_in_the_string()
+    {
+        var both = new DatabaseSkillOptions();
+        both.Targets["vps"] = new DatabaseTarget { ConnectionString = Unreachable, PasswordSecret = "pg-vps/password" };
+        Assert.Throws<ArgumentException>(() => new DatabaseSkill(both));
+
+        var options = new DatabaseSkillOptions { ConnectTimeout = TimeSpan.FromSeconds(2), Secrets = new NoSecrets() };
+        options.Targets["vps"] = new DatabaseTarget
+        {
+            ConnectionString = "Host=127.0.0.1;Port=1;Database=gmao;Username=lector",
+            PasswordSecret = "pg-vps/password",
+        };
+        await using var skill = new DatabaseSkill(options);
+
+        var exception = await Assert.ThrowsAsync<ToolException>(() => skill.QueryAsync("vps", "SELECT 1", cancellationToken: Ct));
+        Assert.Contains(exception.Code, new[] { "secret_missing", "connection_failed" });
+    }
+
+    private sealed class NoSecrets : aLX.IA.Secrets.ISecretResolver
+    {
+        public ValueTask<string?> GetSecretAsync(string name, CancellationToken cancellationToken = default) => ValueTask.FromResult<string?>(null);
+    }
+
+    [Fact]
     public void Targets_are_listed_by_alias_without_connection_details()
     {
         using var skill = CreateSkill();

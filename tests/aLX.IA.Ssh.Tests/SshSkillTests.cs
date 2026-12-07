@@ -116,6 +116,27 @@ public sealed class SshSkillTests
     }
 
     [Fact]
+    public async Task A_password_can_be_a_secret_that_is_asked_on_each_call()
+    {
+        var options = Options();
+        var server = options.Targets["vps"];
+        server.Password = null;
+        server.PasswordSecret = "vps-prod/password";
+        options.Secrets = new NoSecrets();
+        var skill = new SshSkill(options);
+
+        var exception = await Assert.ThrowsAsync<ToolException>(() => skill.RunAsync("vps", "disco", cancellationToken: Ct));
+
+        Assert.Equal("secret_missing", exception.Code);
+        Assert.DoesNotContain("password", exception.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class NoSecrets : aLX.IA.Secrets.ISecretResolver
+    {
+        public ValueTask<string?> GetSecretAsync(string name, CancellationToken cancellationToken = default) => ValueTask.FromResult<string?>(null);
+    }
+
+    [Fact]
     public void Fingerprints_compare_with_or_without_prefix_and_padding()
     {
         Assert.True(SshSkill.SameFingerprint("nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8", "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8="));

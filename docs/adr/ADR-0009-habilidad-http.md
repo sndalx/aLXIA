@@ -34,8 +34,8 @@ Fuerzas en juego:
    `truncated`. 30 s por petición, redirecciones incluidas. Un cuerpo binario no se devuelve: se
    dice su tipo y tamaño.
 6. **Credenciales:** las cabeceras de cada destino (`Authorization`, por ejemplo) las pone la
-   habilidad. La consola lee sus valores de variables de entorno cuyo nombre está en la
-   configuración. Ni el modelo, ni la auditoría, ni los errores ven el host ni el token.
+   habilidad. Sus valores son secretos que se piden por nombre en cada llamada
+   ([ADR-0011](./ADR-0011-secretos-por-nombre.md)). Ni el modelo, ni la auditoría, ni los errores ven el host ni el token.
 7. **Sin dependencias:** `HttpClient` con `SocketsHttpHandler`. El constructor acepta un manejador
    propio para pruebas o para un anfitrión que use `IHttpClientFactory`.
 
