@@ -8,6 +8,12 @@ public sealed class FileTarget
 
     /// <summary>What the folder contains, shown to the model by <c>file_list_targets</c>.</summary>
     public string? Description { get; set; }
+
+    /// <summary>
+    /// Names this target leaves out of listings, trees and searches. Null uses
+    /// <see cref="FilesSkillOptions.IgnoredNames"/>; an empty list ignores nothing.
+    /// </summary>
+    public List<string>? IgnoredNames { get; set; }
 }
 
 public sealed class FilesSkillOptions
@@ -27,7 +33,8 @@ public sealed class FilesSkillOptions
 
     /// <summary>
     /// Names left out of listings, trees and searches because they are noise for a model (build
-    /// output, caches). Unlike <see cref="DeniedNames"/>, they can still be opened by exact path.
+    /// output, caches). Unlike <see cref="DeniedNames"/>, they can still be opened by exact path,
+    /// and a call can include them with <c>includeIgnored</c>. A target can replace this list.
     /// </summary>
     public List<string> IgnoredNames { get; } =
     [

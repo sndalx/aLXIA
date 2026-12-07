@@ -26,7 +26,7 @@ public sealed class FilesSkill
         _options = options;
         _roots = options.Targets.ToDictionary(
             target => target.Key,
-            target => new FileRoot(target.Key, target.Value.Root, options.DeniedNames, options.IgnoredNames),
+            target => new FileRoot(target.Key, target.Value.Root, options.DeniedNames, target.Value.IgnoredNames ?? options.IgnoredNames),
             StringComparer.OrdinalIgnoreCase);
     }
 
@@ -41,7 +41,8 @@ public sealed class FilesSkill
     [Description("Lista las carpetas y ficheros de una carpeta de un destino. No es recursiva.")]
     public FileListing List(
         [Description("Alias del destino.")] string target,
-        [Description("Carpeta relativa al destino, con '/'. Vacío para la raíz.")] string path = "")
+        [Description("Carpeta relativa al destino, con '/'. Vacío para la raíz.")] string path = "",
+        [Description("Si es true, incluye también carpetas como bin, obj o node_modules, que por defecto se omiten.")] bool includeIgnored = false)
     {
         var root = GetRoot(target);
         var directory = new DirectoryInfo(root.Resolve(path));
@@ -52,7 +53,7 @@ public sealed class FilesSkill
 
         var entries = directory
             .EnumerateFileSystemInfos()
-            .Where(root.IsVisible)
+            .Where(entry => root.IsVisible(entry, includeIgnored))
             .OrderBy(entry => entry is FileInfo)
             .ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
             .Take(_options.MaxEntries + 1)
@@ -76,7 +77,8 @@ public sealed class FilesSkill
     [Description("Recorre una carpeta de un destino con todas sus subcarpetas en una sola llamada. Devuelve las rutas de los ficheros y un recuento de ficheros y bytes por extensión. Úsala para ver la estructura completa o hacer estadísticas, en vez de listar carpeta a carpeta.")]
     public FileTree Tree(
         [Description("Alias del destino.")] string target,
-        [Description("Carpeta relativa al destino, con '/'. Vacío para todo el destino.")] string path = "")
+        [Description("Carpeta relativa al destino, con '/'. Vacío para todo el destino.")] string path = "",
+        [Description("Si es true, incluye también carpetas como bin, obj o node_modules, que por defecto se omiten.")] bool includeIgnored = false)
     {
         var root = GetRoot(target);
         var start = new DirectoryInfo(root.Resolve(path));
@@ -99,7 +101,7 @@ public sealed class FilesSkill
             List<FileSystemInfo> entries;
             try
             {
-                entries = [.. directory.EnumerateFileSystemInfos().Where(root.IsVisible)];
+                entries = [.. directory.EnumerateFileSystemInfos().Where(entry => root.IsVisible(entry, includeIgnored))];
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
             {
@@ -234,6 +236,7 @@ public sealed class FilesSkill
         [Description("Texto a buscar, literal.")] string text,
         [Description("Carpeta relativa al destino donde buscar. Vacío para todo el destino.")] string path = "",
         [Description("Patrón de nombre de fichero con * y ?, por ejemplo *.md. Por defecto, todos.")] string filePattern = "*",
+        [Description("Si es true, incluye también carpetas como bin, obj o node_modules, que por defecto se omiten.")] bool includeIgnored = false,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrEmpty(text))
@@ -262,7 +265,7 @@ public sealed class FilesSkill
             List<FileSystemInfo> entries;
             try
             {
-                entries = [.. directory.EnumerateFileSystemInfos().Where(root.IsVisible)];
+                entries = [.. directory.EnumerateFileSystemInfos().Where(entry => root.IsVisible(entry, includeIgnored))];
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
             {

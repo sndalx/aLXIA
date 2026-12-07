@@ -91,10 +91,10 @@ internal sealed class FileRoot
     /// True for an entry that is listed and searched: not a link, not a denied name and not an
     /// ignored one (build output and the like, which can still be opened by its exact path).
     /// </summary>
-    public bool IsVisible(FileSystemInfo entry) =>
+    public bool IsVisible(FileSystemInfo entry, bool includeIgnored) =>
         !entry.Attributes.HasFlag(FileAttributes.ReparsePoint)
         && !IsDenied(entry.Name)
-        && !Matches(_ignoredNames, entry.Name);
+        && (includeIgnored || !Matches(_ignoredNames, entry.Name));
 
     private static string[] Split(string? relativePath)
     {

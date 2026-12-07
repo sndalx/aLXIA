@@ -79,4 +79,10 @@ de la consola, que no se versiona. Ahí se añaden más destinos de ficheros:
 { "Files": { "Targets": { "notas": { "Root": "C:/ruta/a/notas", "Description": "Mis notas" } } } }
 ```
 
+Los listados, árboles y búsquedas dejan fuera por defecto `bin`, `obj`, `node_modules` y similares.
+El modelo puede incluirlos en una llamada concreta (`includeIgnored`), por ejemplo si se lo pides.
+Para cambiar la lista se usa `Files:IgnoredNames` (para todos los destinos) o `IgnoredNames` dentro
+de un destino; una lista vacía (`[]`) no deja nada fuera. Los nombres sensibles (`.git`, `.env`,
+claves) quedan fuera siempre.
+
 Cada llamada queda en `%LOCALAPPDATA%\aLXIA\audit.jsonl`, una línea JSON por llamada.

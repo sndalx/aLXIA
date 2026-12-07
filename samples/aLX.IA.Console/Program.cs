@@ -36,12 +36,19 @@ var settings = new ConfigurationBuilder()
 
 // Skills: plain classes that know nothing about models.
 var filesOptions = new FilesSkillOptions();
+if (settings.Files.IgnoredNames is { } ignoredNames)
+{
+    filesOptions.IgnoredNames.Clear();
+    filesOptions.IgnoredNames.AddRange(ignoredNames);
+}
+
 foreach (var (alias, target) in settings.Files.Targets)
 {
     filesOptions.Targets[alias] = new FileTarget
     {
         Root = Path.GetFullPath(Environment.ExpandEnvironmentVariables(target.Root)),
         Description = target.Description,
+        IgnoredNames = target.IgnoredNames,
     };
 }
 

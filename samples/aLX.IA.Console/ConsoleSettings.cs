@@ -22,7 +22,7 @@ public sealed class OllamaSettings
 
     public string Model { get; set; } = "qwen4:35b-a3b";
 
-    public int ContextLength { get; set; } = 16384;
+    public int ContextLength { get; set; } = 32768;
 }
 
 public sealed class AnthropicSettings
@@ -35,6 +35,9 @@ public sealed class AnthropicSettings
 public sealed class FilesSettings
 {
     public Dictionary<string, FileTargetSettings> Targets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Replaces the default ignored names (bin, obj…) for every target. Empty ignores nothing.</summary>
+    public List<string>? IgnoredNames { get; set; }
 }
 
 public sealed class FileTargetSettings
@@ -42,4 +45,7 @@ public sealed class FileTargetSettings
     public string Root { get; set; } = ".";
 
     public string? Description { get; set; }
+
+    /// <summary>Replaces the ignored names for this target only. Empty ignores nothing.</summary>
+    public List<string>? IgnoredNames { get; set; }
 }

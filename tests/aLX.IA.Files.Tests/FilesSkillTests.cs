@@ -192,6 +192,24 @@ public sealed class FilesSkillTests : IDisposable
     }
 
     [Fact]
+    public async Task Ignored_names_can_be_included_per_call_or_dropped_per_target()
+    {
+        Assert.Contains("bin/salida.txt", _skill.Tree("docs", includeIgnored: true).Files);
+        Assert.Contains(_skill.List("docs", includeIgnored: true).Entries, e => e.Name == "bin");
+
+        var withBin = await _skill.SearchAsync("docs", "compilada", includeIgnored: true, cancellationToken: Ct);
+        Assert.Equal("bin/salida.txt", Assert.Single(withBin.Matches).Path);
+        Assert.Empty((await _skill.SearchAsync("docs", "compilada", cancellationToken: Ct)).Matches);
+
+        // Denied names stay out whatever the call asks for.
+        Assert.DoesNotContain(_skill.Tree("docs", includeIgnored: true).Files, f => f.StartsWith(".git", StringComparison.Ordinal) || f == ".env");
+
+        var options = new FilesSkillOptions();
+        options.Targets["todo"] = new FileTarget { Root = _root, IgnoredNames = [] };
+        Assert.Contains("bin/salida.txt", new FilesSkill(options).Tree("todo").Files);
+    }
+
+    [Fact]
     public void A_tree_over_the_limit_keeps_exact_counts()
     {
         _options.MaxTreeFiles = 2;
