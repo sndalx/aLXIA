@@ -205,6 +205,19 @@ public sealed class SshSkill
         if (!string.IsNullOrEmpty(server.Password))
         {
             methods.Add(new PasswordAuthenticationMethod(server.Username, server.Password));
+
+            // Some servers only offer keyboard-interactive. Answer its hidden prompts (the password)
+            // and nothing else: an echoed prompt, such as a one-time code, gets an empty answer.
+            var interactive = new KeyboardInteractiveAuthenticationMethod(server.Username);
+            var password = server.Password;
+            interactive.AuthenticationPrompt += (_, e) =>
+            {
+                foreach (var prompt in e.Prompts)
+                {
+                    prompt.Response = prompt.IsEchoed ? "" : password;
+                }
+            };
+            methods.Add(interactive);
         }
 
         return new ConnectionInfo(server.Host, server.Port, server.Username, [.. methods]) { Timeout = _options.ConnectTimeout };

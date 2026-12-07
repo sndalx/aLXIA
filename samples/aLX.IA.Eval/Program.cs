@@ -58,13 +58,13 @@ if (Environment.GetEnvironmentVariable("ALXIA_TEST_PG") is { Length: > 0 } conne
 SshSkill? sshSkill = null;
 if (Environment.GetEnvironmentVariable("ALXIA_TEST_SSH_HOST") is { Length: > 0 } host
     && Environment.GetEnvironmentVariable("ALXIA_TEST_SSH_USER") is { Length: > 0 } user
-    && Environment.GetEnvironmentVariable("ALXIA_TEST_SSH_KEY") is { Length: > 0 } key
+    && (Environment.GetEnvironmentVariable("ALXIA_TEST_SSH_KEY") is { Length: > 0 } || Environment.GetEnvironmentVariable("ALXIA_TEST_SSH_PASSWORD") is { Length: > 0 })
     && Environment.GetEnvironmentVariable("ALXIA_TEST_SSH_HOSTKEY") is { Length: > 0 } hostKey)
 {
     var sshOptions = new SshSkillOptions();
     sshOptions.Commands["nombre_host"] = new SshCommandDefinition { CommandLine = "hostname", Description = "Nombre de host del servidor" };
     sshOptions.Commands["carga"] = new SshCommandDefinition { CommandLine = "uptime", Description = "Tiempo encendido y carga" };
-    var server = new SshTarget { Host = host, Username = user, PrivateKeyPath = key, HostKeySha256 = hostKey, Description = "Servidor de pruebas" };
+    var server = new SshTarget { Host = host, Username = user, PrivateKeyPath = NullIfEmpty(Environment.GetEnvironmentVariable("ALXIA_TEST_SSH_KEY")), Password = NullIfEmpty(Environment.GetEnvironmentVariable("ALXIA_TEST_SSH_PASSWORD")), HostKeySha256 = hostKey, Description = "Servidor de pruebas" };
     server.Commands.AddRange(["nombre_host", "carga"]);
     sshOptions.Targets["vps"] = server;
     sshSkill = new SshSkill(sshOptions);
@@ -218,6 +218,8 @@ static Dictionary<string, string> ParseArguments(string[] args)
 
     return parsed;
 }
+
+static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
 static string OneLine(string text, int max)
 {

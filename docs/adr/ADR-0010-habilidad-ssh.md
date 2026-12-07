@@ -33,8 +33,11 @@ Fuerzas en juego:
 4. **Clave del servidor fija:** cada destino lleva la huella SHA-256 de la clave de su servidor
    (`ssh-keygen -lf`). Si no coincide, no se conecta (`host_key_mismatch`). No hay "confiar la
    primera vez".
-5. **Credenciales:** clave privada (preferida) o contraseña. La consola lee la frase de paso o la
-   contraseña de variables de entorno. Los errores no muestran el host ni las credenciales.
+5. **Credenciales:** clave privada (preferida) o usuario y contraseña. Con contraseña se ofrecen los
+   métodos `password` y `keyboard-interactive` (este solo responde a las preguntas ocultas). La
+   contraseña y la frase de paso se leen siempre de variables de entorno, nunca del fichero de
+   configuración. La huella del servidor es obligatoria en los dos casos. Los errores no muestran el host ni las
+   credenciales.
 6. **Límites:** 10 s para conectar, 30 s por comando (después se cancela) y 32 KB de cada salida.
    Si una salida se corta, se guarda el final, que en un log es lo reciente.
 7. **El catálogo se valida al construir la habilidad:** marcadores y parámetros coinciden, los

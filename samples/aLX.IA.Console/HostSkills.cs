@@ -104,6 +104,13 @@ internal sealed class HostSkills : IAsyncDisposable
 
         foreach (var (alias, target) in settings.Ssh.Targets)
         {
+            var password = target.PasswordVariable is { } passwordVariable ? Environment.GetEnvironmentVariable(passwordVariable) : null;
+            if (string.IsNullOrEmpty(target.PrivateKeyPath) && string.IsNullOrEmpty(password))
+            {
+                warnings.WriteLine($"El servidor '{alias}' no se usa: no tiene clave privada y falta la variable de entorno {target.PasswordVariable ?? "de la contraseña (PasswordVariable)"}.");
+                continue;
+            }
+
             var server = new SshTarget
             {
                 Host = target.Host,
@@ -111,7 +118,7 @@ internal sealed class HostSkills : IAsyncDisposable
                 Username = target.Username,
                 PrivateKeyPath = target.PrivateKeyPath is { } key ? Environment.ExpandEnvironmentVariables(key) : null,
                 PrivateKeyPassphrase = target.PassphraseVariable is { } passphrase ? Environment.GetEnvironmentVariable(passphrase) : null,
-                Password = target.PasswordVariable is { } password ? Environment.GetEnvironmentVariable(password) : null,
+                Password = string.IsNullOrEmpty(password) ? null : password,
                 HostKeySha256 = target.HostKeySha256,
                 Description = target.Description,
             };

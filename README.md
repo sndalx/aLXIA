@@ -147,8 +147,11 @@ con `ssh-keyscan mi-vps | ssh-keygen -lf -`.
 }
 ```
 
-Las pruebas de integración usan `ALXIA_TEST_SSH_HOST`, `ALXIA_TEST_SSH_USER`, `ALXIA_TEST_SSH_KEY`
-y `ALXIA_TEST_SSH_HOSTKEY`; sin ellas se omiten.
+Para entrar con usuario y contraseña, quita `PrivateKeyPath` y pon `"PasswordVariable": "ALXIA_VPS_PASSWORD"`:
+la contraseña se lee de esa variable de entorno y nunca se escribe en la configuración.
+
+Las pruebas de integración usan `ALXIA_TEST_SSH_HOST`, `ALXIA_TEST_SSH_USER`, `ALXIA_TEST_SSH_HOSTKEY`
+y `ALXIA_TEST_SSH_KEY` (ruta de la clave) o `ALXIA_TEST_SSH_PASSWORD`; sin ellas se omiten.
 
 ## Servidor MCP
 

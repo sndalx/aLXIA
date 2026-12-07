@@ -5,7 +5,7 @@ namespace aLX.IA.Ssh.Tests;
 /// <summary>
 /// Against a real server, such as the test VPS. They run only when these environment variables are
 /// set: <c>ALXIA_TEST_SSH_HOST</c>, <c>ALXIA_TEST_SSH_USER</c>, <c>ALXIA_TEST_SSH_KEY</c> (path of
-/// the private key) and <c>ALXIA_TEST_SSH_HOSTKEY</c> (<c>SHA256:…</c>, from <c>ssh-keygen -lf</c>);
+/// the private key) or <c>ALXIA_TEST_SSH_PASSWORD</c>, and <c>ALXIA_TEST_SSH_HOSTKEY</c> (<c>SHA256:…</c>, from <c>ssh-keygen -lf</c>);
 /// optionally <c>ALXIA_TEST_SSH_PORT</c>. The commands only read.
 /// </summary>
 public sealed class SshIntegrationTests
@@ -56,8 +56,9 @@ public sealed class SshIntegrationTests
         var host = Environment.GetEnvironmentVariable("ALXIA_TEST_SSH_HOST");
         var user = Environment.GetEnvironmentVariable("ALXIA_TEST_SSH_USER");
         var key = Environment.GetEnvironmentVariable("ALXIA_TEST_SSH_KEY");
+        var password = Environment.GetEnvironmentVariable("ALXIA_TEST_SSH_PASSWORD");
         var hostKey = Environment.GetEnvironmentVariable("ALXIA_TEST_SSH_HOSTKEY");
-        if (string.IsNullOrEmpty(host) || string.IsNullOrEmpty(user) || string.IsNullOrEmpty(key) || string.IsNullOrEmpty(hostKey))
+        if (string.IsNullOrEmpty(host) || string.IsNullOrEmpty(user) || (string.IsNullOrEmpty(key) && string.IsNullOrEmpty(password)) || string.IsNullOrEmpty(hostKey))
         {
             return null;
         }
@@ -74,7 +75,8 @@ public sealed class SshIntegrationTests
             Host = host,
             Port = int.TryParse(Environment.GetEnvironmentVariable("ALXIA_TEST_SSH_PORT"), out var port) ? port : 22,
             Username = user,
-            PrivateKeyPath = key,
+            PrivateKeyPath = string.IsNullOrEmpty(key) ? null : key,
+            Password = string.IsNullOrEmpty(password) ? null : password,
             HostKeySha256 = hostKey,
         };
         server.Commands.AddRange(["uptime", "eco", "espera"]);
@@ -84,7 +86,7 @@ public sealed class SshIntegrationTests
 
     private static SshSkillOptions Skip()
     {
-        Assert.Skip("Set ALXIA_TEST_SSH_HOST, _USER, _KEY and _HOSTKEY to run the SSH integration tests.");
+        Assert.Skip("Set ALXIA_TEST_SSH_HOST, _USER, _KEY (or _PASSWORD) and _HOSTKEY to run the SSH integration tests.");
         return null!;
     }
 }
