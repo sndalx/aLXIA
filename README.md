@@ -11,12 +11,14 @@ Las decisiones de diseño están en [docs/adr](docs/adr/README.md).
 | Proyecto | Qué es | Estado |
 |----------|--------|--------|
 | `src/aLX.IA` | Catálogo de herramientas, tubería de invocación, política y auditoría | Hecho |
-| `src/aLX.IA.Mcp` | Publica el catálogo como herramientas MCP | Hecho el adaptador; falta el servidor stdio |
+| `src/aLX.IA.Mcp` | Publica el catálogo como herramientas MCP | Hecho; servidor por stdio en `samples/aLX.IA.McpServer` |
 | `src/aLX.IA.Files` | Habilidad de ficheros: listar, leer y buscar texto (también dentro de PDF, Excel y Word), y leer PDF (también escaneados, con un modelo con visión), Excel, Word e imágenes, en raíces permitidas | Hecho |
 | `src/aLX.IA.Database` | Habilidad de PostgreSQL: listar y describir tablas y ejecutar consultas de solo lectura | Hecho, pendiente de probar contra el VPS |
 | `src/aLX.IA.Http` | Habilidad HTTP: `GET` a API permitidas, sin salir de su dirección base | Hecho |
 | `src/aLX.IA.Ssh` | Habilidad SSH: comandos de un catálogo cerrado, con parámetros validados y clave del servidor fija | Hecho, pendiente de probar contra el VPS |
-| `samples/aLX.IA.Console` | Anfitrión de prueba con Ollama y Claude | Hecho, con la habilidad de ficheros |
+| `samples/aLX.IA.Console` | Anfitrión de prueba con Ollama y Claude | Hecho, con todas las habilidades |
+| `samples/aLX.IA.McpServer` | Las mismas herramientas por MCP (stdio), para Claude Code u otro cliente | Hecho |
+| `samples/aLX.IA.Eval` | Juego de tareas para medir un modelo con las habilidades | Hecho |
 
 ## Cómo se escribe una habilidad
 
@@ -147,3 +149,30 @@ con `ssh-keyscan mi-vps | ssh-keygen -lf -`.
 
 Las pruebas de integración usan `ALXIA_TEST_SSH_HOST`, `ALXIA_TEST_SSH_USER`, `ALXIA_TEST_SSH_KEY`
 y `ALXIA_TEST_SSH_HOSTKEY`; sin ellas se omiten.
+
+## Servidor MCP
+
+`samples/aLX.IA.McpServer` publica el mismo catálogo que la consola, con la misma configuración
+(`appsettings.json` y `appsettings.Local.json`, sin secretos), por stdio. La auditoría va a
+`AuditPath` y los avisos a la salida de error, porque la salida estándar es el protocolo.
+
+```powershell
+claude mcp add alxia -- dotnet run --project samples/aLX.IA.McpServer
+```
+
+## Evaluación
+
+`samples/aLX.IA.Eval` monta una planta de mantenimiento inventada (Markdown, CSV, PDF con texto,
+PDF escaneado, Excel, Word, una foto y una API de GMAO falsa) y hace 15 preguntas que piden leer,
+buscar, ver imágenes, consultar la API y combinar fuentes, más una que intenta salir de la raíz.
+Con las variables de las pruebas de integración añade preguntas de PostgreSQL y SSH.
+
+```powershell
+dotnet run --project samples/aLX.IA.Eval -- --provider ollama --model qwen4:35b-a3b
+```
+
+```powershell
+dotnet run --project samples/aLX.IA.Eval -- --provider anthropic --model claude-sonnet-5-5 --tasks F01,H01
+```
+
+Escribe aciertos, tiempo y llamadas por tarea, y deja el detalle en `%LOCALAPPDATA%/aLXIA/eval/`.

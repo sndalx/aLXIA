@@ -9,6 +9,8 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/aLX.IA.Console/aLX.IA.Console.csproj" />
+    <Project Path="samples/aLX.IA.Eval/aLX.IA.Eval.csproj" />
+    <Project Path="samples/aLX.IA.McpServer/aLX.IA.McpServer.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/aLX.IA.Tests/aLX.IA.Tests.csproj" />

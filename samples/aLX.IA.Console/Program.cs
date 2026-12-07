@@ -2,11 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using aLX.IA;
 using aLX.IA.Audit;
-using aLX.IA.Database;
 using aLX.IA.ConsoleHost;
-using aLX.IA.Files;
-using aLX.IA.Http;
-using aLX.IA.Ssh;
 using Anthropic;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -38,114 +34,12 @@ var settings = new ConfigurationBuilder()
     .Get<ConsoleSettings>() ?? new ConsoleSettings();
 
 // Skills: plain classes that know nothing about models.
-var filesOptions = new FilesSkillOptions();
-if (settings.Files.IgnoredNames is { } ignoredNames)
-{
-    filesOptions.IgnoredNames.Clear();
-    filesOptions.IgnoredNames.AddRange(ignoredNames);
-}
-
-foreach (var (alias, target) in settings.Files.Targets)
-{
-    filesOptions.Targets[alias] = new FileTarget
-    {
-        Root = Path.GetFullPath(Environment.ExpandEnvironmentVariables(target.Root)),
-        Description = target.Description,
-        IgnoredNames = target.IgnoredNames,
-    };
-}
-
-// Databases: the connection string comes from an environment variable, never from a file.
-var databaseOptions = new DatabaseSkillOptions();
-foreach (var (alias, target) in settings.Database.Targets)
-{
-    if (Environment.GetEnvironmentVariable(target.ConnectionStringVariable) is { Length: > 0 } connectionString)
-    {
-        databaseOptions.Targets[alias] = new DatabaseTarget { ConnectionString = connectionString, Description = target.Description };
-    }
-    else
-    {
-        Console.Error.WriteLine($"La base de datos '{alias}' no se usa: falta la variable de entorno {target.ConnectionStringVariable}.");
-    }
-}
-
-await using var databaseSkill = databaseOptions.Targets.Count > 0 ? new DatabaseSkill(databaseOptions) : null;
-
-// HTTP APIs: header values (tokens) come from environment variables too.
-var httpOptions = new HttpSkillOptions();
-foreach (var (alias, target) in settings.Http.Targets)
-{
-    var api = new HttpTarget { BaseAddress = new Uri(target.BaseAddress), Description = target.Description };
-    var missing = target.HeaderVariables.Values.Where(v => string.IsNullOrEmpty(Environment.GetEnvironmentVariable(v))).ToList();
-    if (missing.Count > 0)
-    {
-        Console.Error.WriteLine($"La API '{alias}' no se usa: faltan las variables de entorno {string.Join(", ", missing)}.");
-        continue;
-    }
-
-    foreach (var (header, variable) in target.HeaderVariables)
-    {
-        api.Headers[header] = Environment.GetEnvironmentVariable(variable)!;
-    }
-
-    httpOptions.Targets[alias] = api;
-}
-
-using var httpSkill = httpOptions.Targets.Count > 0 ? new HttpSkill(httpOptions) : null;
-
-// SSH: a closed catalog of commands; passwords and passphrases come from environment variables.
-var sshOptions = new SshSkillOptions();
-foreach (var (name, command) in settings.Ssh.Commands)
-{
-    var definition = new SshCommandDefinition { CommandLine = command.CommandLine, Description = command.Description };
-    foreach (var (parameter, value) in command.Parameters)
-    {
-        definition.Parameters[parameter] = new SshParameter { Pattern = value.Pattern, Description = value.Description };
-    }
-
-    sshOptions.Commands[name] = definition;
-}
-
-foreach (var (alias, target) in settings.Ssh.Targets)
-{
-    var server = new SshTarget
-    {
-        Host = target.Host,
-        Port = target.Port,
-        Username = target.Username,
-        PrivateKeyPath = target.PrivateKeyPath is { } key ? Environment.ExpandEnvironmentVariables(key) : null,
-        PrivateKeyPassphrase = target.PassphraseVariable is { } passphrase ? Environment.GetEnvironmentVariable(passphrase) : null,
-        Password = target.PasswordVariable is { } password ? Environment.GetEnvironmentVariable(password) : null,
-        HostKeySha256 = target.HostKeySha256,
-        Description = target.Description,
-    };
-    server.Commands.AddRange(target.Commands);
-    sshOptions.Targets[alias] = server;
-}
-
-var sshSkill = sshOptions.Targets.Count > 0 ? new SshSkill(sshOptions) : null;
+await using var skills = HostSkills.Create(settings, Console.Error);
 
 // Catalog: every tool leaves it wrapped by the policy and the audit log.
 var auditPath = Path.GetFullPath(Environment.ExpandEnvironmentVariables(settings.AuditPath));
 using var auditFile = new JsonLinesAuditSink(auditPath);
-var catalogBuilder = new ToolCatalogBuilder { AuditSink = new ConsoleAuditSink(auditFile) }
-    .AddSkill(new FilesSkill(filesOptions));
-if (databaseSkill is not null)
-{
-    catalogBuilder.AddSkill(databaseSkill);
-}
-
-if (httpSkill is not null)
-{
-    catalogBuilder.AddSkill(httpSkill);
-}
-
-if (sshSkill is not null)
-{
-    catalogBuilder.AddSkill(sshSkill);
-}
-
-var catalog = catalogBuilder.Build();
+var catalog = skills.AddTo(new ToolCatalogBuilder { AuditSink = new ConsoleAuditSink(auditFile) }).Build();
 
 // Model: the only part that changes between Ollama and Claude.
 var provider = settings.Provider.Trim().ToLowerInvariant();
@@ -203,20 +97,20 @@ List<ChatMessage> history = [new(ChatRole.System, SystemPrompt)];
 
 Console.WriteLine($"aLXIA · {provider} · {model}");
 Console.WriteLine($"Herramientas: {string.Join(", ", tools.Select(t => t.Name))}");
-Console.WriteLine($"Destinos de ficheros: {string.Join(", ", filesOptions.Targets.Select(t => $"{t.Key} = {t.Value.Root}"))}");
-if (databaseOptions.Targets.Count > 0)
+Console.WriteLine($"Destinos de ficheros: {string.Join(", ", skills.Files.Targets.Select(t => $"{t.Key} = {t.Value.Root}"))}");
+if (skills.DatabaseTargets.Count > 0)
 {
-    Console.WriteLine($"Bases de datos: {string.Join(", ", databaseOptions.Targets.Keys)}");
+    Console.WriteLine($"Bases de datos: {string.Join(", ", skills.DatabaseTargets)}");
 }
 
-if (httpOptions.Targets.Count > 0)
+if (skills.HttpTargets.Count > 0)
 {
-    Console.WriteLine($"API HTTP: {string.Join(", ", httpOptions.Targets.Keys)}");
+    Console.WriteLine($"API HTTP: {string.Join(", ", skills.HttpTargets)}");
 }
 
-if (sshOptions.Targets.Count > 0)
+if (skills.SshTargets.Count > 0)
 {
-    Console.WriteLine($"Servidores SSH: {string.Join(", ", sshOptions.Targets.Keys)}");
+    Console.WriteLine($"Servidores SSH: {string.Join(", ", skills.SshTargets)}");
 }
 Console.WriteLine($"Auditoría: {auditPath}");
 Console.WriteLine("Escribe una pregunta. /nuevo empieza otra conversación, /salir termina.");

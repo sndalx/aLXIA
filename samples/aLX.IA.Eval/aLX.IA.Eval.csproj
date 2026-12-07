@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>aLX.IA.Eval</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\aLX.IA\aLX.IA.csproj" />
+    <ProjectReference Include="..\..\src\aLX.IA.Database\aLX.IA.Database.csproj" />
+    <ProjectReference Include="..\..\src\aLX.IA.Files\aLX.IA.Files.csproj" />
+    <ProjectReference Include="..\..\src\aLX.IA.Http\aLX.IA.Http.csproj" />
+    <ProjectReference Include="..\..\src\aLX.IA.Ssh\aLX.IA.Ssh.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Anthropic" />
+    <PackageReference Include="ClosedXML" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="OllamaSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\aLX.IA.Console\MediaHoistingChatClient.cs" Link="MediaHoistingChatClient.cs" />
+  </ItemGroup>
+
+</Project>
