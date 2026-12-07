@@ -16,6 +16,8 @@ public sealed class ConsoleSettings
     public FilesSettings Files { get; set; } = new();
 
     public DatabaseSettings Database { get; set; } = new();
+
+    public HttpSettings Http { get; set; } = new();
 }
 
 public sealed class OllamaSettings
@@ -66,4 +68,22 @@ public sealed class DatabaseTargetSettings
     public string ConnectionStringVariable { get; set; } = "";
 
     public string? Description { get; set; }
+}
+
+public sealed class HttpSettings
+{
+    public Dictionary<string, HttpTargetSettings> Targets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class HttpTargetSettings
+{
+    public string BaseAddress { get; set; } = "";
+
+    public string? Description { get; set; }
+
+    /// <summary>
+    /// Header name to the environment variable that holds its value, such as
+    /// <c>"Authorization": "ALXIA_API_TOKEN"</c>. The value itself never goes in a settings file.
+    /// </summary>
+    public Dictionary<string, string> HeaderVariables { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

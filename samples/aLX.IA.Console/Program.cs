@@ -5,6 +5,7 @@ using aLX.IA.Audit;
 using aLX.IA.Database;
 using aLX.IA.ConsoleHost;
 using aLX.IA.Files;
+using aLX.IA.Http;
 using Anthropic;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -69,6 +70,28 @@ foreach (var (alias, target) in settings.Database.Targets)
 
 await using var databaseSkill = databaseOptions.Targets.Count > 0 ? new DatabaseSkill(databaseOptions) : null;
 
+// HTTP APIs: header values (tokens) come from environment variables too.
+var httpOptions = new HttpSkillOptions();
+foreach (var (alias, target) in settings.Http.Targets)
+{
+    var api = new HttpTarget { BaseAddress = new Uri(target.BaseAddress), Description = target.Description };
+    var missing = target.HeaderVariables.Values.Where(v => string.IsNullOrEmpty(Environment.GetEnvironmentVariable(v))).ToList();
+    if (missing.Count > 0)
+    {
+        Console.Error.WriteLine($"La API '{alias}' no se usa: faltan las variables de entorno {string.Join(", ", missing)}.");
+        continue;
+    }
+
+    foreach (var (header, variable) in target.HeaderVariables)
+    {
+        api.Headers[header] = Environment.GetEnvironmentVariable(variable)!;
+    }
+
+    httpOptions.Targets[alias] = api;
+}
+
+using var httpSkill = httpOptions.Targets.Count > 0 ? new HttpSkill(httpOptions) : null;
+
 // Catalog: every tool leaves it wrapped by the policy and the audit log.
 var auditPath = Path.GetFullPath(Environment.ExpandEnvironmentVariables(settings.AuditPath));
 using var auditFile = new JsonLinesAuditSink(auditPath);
@@ -77,6 +100,11 @@ var catalogBuilder = new ToolCatalogBuilder { AuditSink = new ConsoleAuditSink(a
 if (databaseSkill is not null)
 {
     catalogBuilder.AddSkill(databaseSkill);
+}
+
+if (httpSkill is not null)
+{
+    catalogBuilder.AddSkill(httpSkill);
 }
 
 var catalog = catalogBuilder.Build();
@@ -140,6 +168,11 @@ Console.WriteLine($"Destinos de ficheros: {string.Join(", ", filesOptions.Target
 if (databaseOptions.Targets.Count > 0)
 {
     Console.WriteLine($"Bases de datos: {string.Join(", ", databaseOptions.Targets.Keys)}");
+}
+
+if (httpOptions.Targets.Count > 0)
+{
+    Console.WriteLine($"API HTTP: {string.Join(", ", httpOptions.Targets.Keys)}");
 }
 Console.WriteLine($"Auditoría: {auditPath}");
 Console.WriteLine("Escribe una pregunta. /nuevo empieza otra conversación, /salir termina.");

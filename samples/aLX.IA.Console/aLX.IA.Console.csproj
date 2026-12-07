@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\src\aLX.IA\aLX.IA.csproj" />
     <ProjectReference Include="..\..\src\aLX.IA.Database\aLX.IA.Database.csproj" />
     <ProjectReference Include="..\..\src\aLX.IA.Files\aLX.IA.Files.csproj" />
+    <ProjectReference Include="..\..\src\aLX.IA.Http\aLX.IA.Http.csproj" />
   </ItemGroup>
 
   <ItemGroup>

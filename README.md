@@ -14,7 +14,8 @@ Las decisiones de diseño están en [docs/adr](docs/adr/README.md).
 | `src/aLX.IA.Mcp` | Publica el catálogo como herramientas MCP | Hecho el adaptador; falta el servidor stdio |
 | `src/aLX.IA.Files` | Habilidad de ficheros: listar, leer y buscar texto (también dentro de PDF, Excel y Word), y leer PDF (también escaneados, con un modelo con visión), Excel, Word e imágenes, en raíces permitidas | Hecho |
 | `src/aLX.IA.Database` | Habilidad de PostgreSQL: listar y describir tablas y ejecutar consultas de solo lectura | Hecho, pendiente de probar contra el VPS |
-| `aLX.IA.Ssh`, `.Http` | Las otras dos habilidades de la v1 | Pendiente |
+| `src/aLX.IA.Http` | Habilidad HTTP: `GET` a API permitidas, sin salir de su dirección base | Hecho |
+| `aLX.IA.Ssh` | La última habilidad de la v1 | Pendiente |
 | `samples/aLX.IA.Console` | Anfitrión de prueba con Ollama y Claude | Hecho, con la habilidad de ficheros |
 
 ## Cómo se escribe una habilidad
@@ -104,3 +105,12 @@ $env:ALXIA_PG_VPS = "Host=mi-vps;Database=gmao;Username=alxia_lector;Password=..
 El usuario debería ser un rol que solo pueda leer: el script está en
 [`docs/sql/rol-solo-lectura.sql`](docs/sql/rol-solo-lectura.sql). Las pruebas de integración usan la
 variable `ALXIA_TEST_PG` con la misma forma; sin ella se omiten.
+
+### API HTTP
+
+Cada API es una dirección base; el modelo solo pide rutas bajo ella. Los valores de las cabeceras
+(tokens) van en variables de entorno, y en la configuración solo su nombre.
+
+```json
+{ "Http": { "Targets": { "gmao": { "BaseAddress": "https://mi-vps/api/v1/", "Description": "API de la GMAO", "HeaderVariables": { "Authorization": "ALXIA_GMAO_TOKEN" } } } } }
+```
