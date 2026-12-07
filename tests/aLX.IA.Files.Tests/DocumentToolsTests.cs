@@ -1,0 +1,191 @@
+using System.Text.Json;
+using aLX.IA.Audit;
+using ClosedXML.Excel;
+using Microsoft.Extensions.AI;
+using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Fonts.Standard14Fonts;
+using UglyToad.PdfPig.Writer;
+
+namespace aLX.IA.Files.Tests;
+
+public sealed class DocumentToolsTests : IDisposable
+{
+    // A 1x1 PNG.
+    private static readonly byte[] Png = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "alxia-doc-tests", Guid.NewGuid().ToString("N"));
+    private readonly FilesSkillOptions _options = new();
+    private readonly FilesSkill _skill;
+
+    public DocumentToolsTests()
+    {
+        Directory.CreateDirectory(_root);
+
+        File.WriteAllBytes(Path.Combine(_root, "manual.pdf"), CreatePdf("Bomba centrifuga BOMBA-12", "Mantenimiento preventivo", "Repuestos"));
+        File.WriteAllBytes(Path.Combine(_root, "foto.png"), Png);
+        File.WriteAllBytes(Path.Combine(_root, "foto-sin-extension"), Png);
+        File.WriteAllBytes(Path.Combine(_root, "plano.bmp"), [(byte)'B', (byte)'M', 0, 0, 0, 0]);
+        File.WriteAllText(Path.Combine(_root, "notas.txt"), "texto normal\n");
+
+        using (var workbook = new XLWorkbook())
+        {
+            var activos = workbook.AddWorksheet("Activos");
+            activos.Cell(1, 1).Value = "Código";
+            activos.Cell(1, 2).Value = "Alta";
+            activos.Cell(1, 3).Value = "Horas";
+            for (var row = 2; row <= 6; row++)
+            {
+                activos.Cell(row, 1).Value = $"BOMBA-{row}";
+                activos.Cell(row, 2).Value = new DateTime(2026, 1, row);
+                activos.Cell(row, 3).Value = row * 1.5;
+            }
+
+            workbook.AddWorksheet("Órdenes").Cell(1, 1).Value = "OT-1";
+            workbook.SaveAs(Path.Combine(_root, "activos.xlsx"));
+        }
+
+        _options.Targets["docs"] = new FileTarget { Root = _root };
+        _skill = new FilesSkill(_options);
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    [Fact]
+    public async Task A_pdf_is_read_by_pages_with_where_to_continue()
+    {
+        var first = await _skill.ReadPdfAsync("docs", "manual.pdf", firstPage: 1, maxPages: 2, Ct);
+
+        Assert.Equal(3, first.PageCount);
+        Assert.Equal([1, 2], first.Pages.Select(p => p.Page));
+        Assert.Contains("BOMBA-12", first.Pages[0].Text, StringComparison.Ordinal);
+        Assert.True(first.Pages[0].HasText);
+        Assert.True(first.Truncated);
+        Assert.Equal(3, first.NextPage);
+
+        var last = await _skill.ReadPdfAsync("docs", "manual.pdf", firstPage: 3, cancellationToken: Ct);
+        Assert.Equal("Repuestos", Assert.Single(last.Pages).Text);
+        Assert.False(last.Truncated);
+        Assert.Null(last.NextPage);
+    }
+
+    [Fact]
+    public async Task A_sheet_is_read_by_rows_with_the_list_of_sheets()
+    {
+        var content = await _skill.ReadSheetAsync("docs", "activos.xlsx", maxRows: 3, cancellationToken: Ct);
+
+        Assert.Equal(["Activos", "Órdenes"], content.Sheets.Select(s => s.Name));
+        Assert.Equal(6, content.Sheets[0].Rows);
+        Assert.Equal("Activos", content.Sheet);
+        Assert.Equal(["Código", "Alta", "Horas"], content.Rows[0].Cells);
+        Assert.Equal(["BOMBA-2", "2026-01-02", "3"], content.Rows[1].Cells);
+        Assert.True(content.Truncated);
+        Assert.Equal(4, content.NextRow);
+
+        var rest = await _skill.ReadSheetAsync("docs", "activos.xlsx", startRow: 4, cancellationToken: Ct);
+        Assert.Equal([4, 5, 6], rest.Rows.Select(r => r.Row));
+        Assert.Null(rest.NextRow);
+
+        var other = await _skill.ReadSheetAsync("docs", "activos.xlsx", sheet: "órdenes", cancellationToken: Ct);
+        Assert.Equal("Órdenes", other.Sheet);
+        Assert.Equal(["OT-1"], Assert.Single(other.Rows).Cells);
+
+        var unknown = await Assert.ThrowsAsync<ToolException>(
+            () => _skill.ReadSheetAsync("docs", "activos.xlsx", sheet: "Costes", cancellationToken: Ct));
+        Assert.Equal("unknown_sheet", unknown.Code);
+        Assert.Contains("Activos", unknown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_image_is_returned_as_media_whatever_its_name()
+    {
+        foreach (var path in new[] { "foto.png", "foto-sin-extension" })
+        {
+            var contents = await _skill.ViewImageAsync("docs", path, Ct);
+
+            var image = Assert.Single(contents.OfType<DataContent>());
+            Assert.Equal("image/png", image.MediaType);
+            Assert.Equal(Png, image.Data.ToArray());
+            Assert.Contains(path, Assert.Single(contents.OfType<TextContent>()).Text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Images_have_a_format_and_a_size_limit()
+    {
+        var bmp = await Assert.ThrowsAsync<ToolException>(() => _skill.ViewImageAsync("docs", "plano.bmp", Ct));
+        Assert.Equal("unsupported_format", bmp.Code);
+
+        _options.MaxImageBytes = 10;
+        var big = await Assert.ThrowsAsync<ToolException>(() => _skill.ViewImageAsync("docs", "foto.png", Ct));
+        Assert.Equal("file_too_large", big.Code);
+    }
+
+    [Theory]
+    [InlineData("manual.pdf", "file_read_pdf")]
+    [InlineData("activos.xlsx", "file_read_sheet")]
+    [InlineData("foto.png", "file_view_image")]
+    public async Task Reading_a_document_as_text_points_to_the_right_tool(string path, string tool)
+    {
+        var exception = await Assert.ThrowsAsync<ToolException>(() => _skill.ReadAsync("docs", path, cancellationToken: Ct));
+
+        Assert.Equal("binary_file", exception.Code);
+        Assert.Contains(tool, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_document_tool_on_the_wrong_format_points_to_the_right_tool()
+    {
+        var text = await Assert.ThrowsAsync<ToolException>(() => _skill.ReadPdfAsync("docs", "notas.txt", cancellationToken: Ct));
+        Assert.Equal("unsupported_format", text.Code);
+        Assert.Contains("file_read", text.Message, StringComparison.Ordinal);
+
+        var pdf = await Assert.ThrowsAsync<ToolException>(() => _skill.ReadSheetAsync("docs", "manual.pdf", cancellationToken: Ct));
+        Assert.Contains("file_read_pdf", pdf.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Through_the_catalog_an_image_reaches_the_model_as_media_and_the_audit_keeps_its_size()
+    {
+        var audit = new List<AuditRecord>();
+        var catalog = new ToolCatalogBuilder { AuditSink = new ListSink(audit) }.AddSkill(_skill).Build();
+        var view = catalog
+            .CreateFunctions(() => new InvocationContext("alexander", "test", "none", "c1"))
+            .Single(f => f.Name == "file_view_image");
+
+        var result = await view.InvokeAsync(new AIFunctionArguments { ["target"] = "docs", ["path"] = "foto.png" }, Ct);
+
+        var contents = Assert.IsAssignableFrom<IEnumerable<AIContent>>(result);
+        Assert.Equal(Png, Assert.Single(contents.OfType<DataContent>()).Data.ToArray());
+
+        var record = Assert.Single(audit);
+        Assert.Equal(AuditOutcome.Ok, record.Outcome);
+        Assert.Equal(Png.Length, record.Result!.Bytes);
+        Assert.Equal(2, record.Result.ItemCount);
+        Assert.DoesNotContain("iVBOR", JsonSerializer.Serialize(record), StringComparison.Ordinal);
+    }
+
+    private static byte[] CreatePdf(params string[] pages)
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        foreach (var text in pages)
+        {
+            builder.AddPage(PageSize.A4).AddText(text, 12, new PdfPoint(50, 750), font);
+        }
+
+        return builder.Build();
+    }
+
+    private sealed class ListSink(List<AuditRecord> records) : IAuditSink
+    {
+        public ValueTask WriteAsync(AuditRecord record, CancellationToken cancellationToken)
+        {
+            records.Add(record);
+            return ValueTask.CompletedTask;
+        }
+    }
+}

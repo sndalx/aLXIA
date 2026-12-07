@@ -42,6 +42,14 @@ public sealed class FakeSkill
     [Tool("fake_big", ToolEffect.Read)]
     [Description("Devuelve un resultado enorme.")]
     public string Big() => new('x', 5_000);
+
+    [Tool("fake_image", ToolEffect.Read)]
+    [Description("Devuelve una imagen.")]
+    public IList<Microsoft.Extensions.AI.AIContent> Image() =>
+    [
+        new Microsoft.Extensions.AI.TextContent("Una imagen."),
+        new Microsoft.Extensions.AI.DataContent(new byte[2_000], "image/png"),
+    ];
 }
 
 public sealed class MemoryAuditSink : IAuditSink

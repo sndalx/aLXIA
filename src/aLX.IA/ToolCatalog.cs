@@ -14,6 +14,12 @@ public sealed class ToolCatalogOptions
     /// error, so one call cannot flood the context of a small local model.
     /// </summary>
     public int MaxResultBytes { get; set; } = 64 * 1024;
+
+    /// <summary>
+    /// Largest media (an image) a tool may return. It travels as content, not as JSON text, so it
+    /// has its own limit. The default follows the per-image limit of the Claude API.
+    /// </summary>
+    public int MaxMediaBytes { get; set; } = 5 * 1024 * 1024;
 }
 
 /// <summary>
@@ -123,8 +129,9 @@ public sealed partial class ToolCatalogBuilder
         }
 
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Options.MaxResultBytes);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Options.MaxMediaBytes);
 
-        var options = new ToolCatalogOptions { MaxResultBytes = Options.MaxResultBytes };
+        var options = new ToolCatalogOptions { MaxResultBytes = Options.MaxResultBytes, MaxMediaBytes = Options.MaxMediaBytes };
         return new ToolCatalog([.. _tools], new ToolPipeline(Policy, AuditSink, options, TimeProvider));
     }
 

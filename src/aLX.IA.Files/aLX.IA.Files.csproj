@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\aLX.IA\aLX.IA.csproj" />
+    <PackageReference Include="ExcelDataReader" />
+    <PackageReference Include="PdfPig" />
   </ItemGroup>
 
 </Project>

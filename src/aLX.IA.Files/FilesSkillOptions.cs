@@ -48,8 +48,23 @@ public sealed class FilesSkillOptions
     /// <summary>Most entries one <c>file_list</c> call returns.</summary>
     public int MaxEntries { get; set; } = 200;
 
-    /// <summary>Most text, in UTF-8 bytes, one <c>file_read</c> call returns.</summary>
+    /// <summary>
+    /// Most text, in UTF-8 bytes, one <c>file_read</c>, <c>file_read_pdf</c> or <c>file_read_sheet</c>
+    /// call returns.
+    /// </summary>
     public int MaxReadBytes { get; set; } = 32 * 1024;
+
+    /// <summary>Most pages one <c>file_read_pdf</c> call returns.</summary>
+    public int MaxPdfPages { get; set; } = 20;
+
+    /// <summary>Most rows one <c>file_read_sheet</c> call returns.</summary>
+    public int MaxSheetRows { get; set; } = 500;
+
+    /// <summary>
+    /// Largest image <c>file_view_image</c> sends to the model. The default follows the per-image
+    /// limit of the Claude API.
+    /// </summary>
+    public int MaxImageBytes { get; set; } = 5 * 1024 * 1024;
 
     /// <summary>Most lines one <c>file_read</c> call returns.</summary>
     public int MaxReadLines { get; set; } = 400;

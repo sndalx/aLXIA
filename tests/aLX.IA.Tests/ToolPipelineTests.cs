@@ -131,6 +131,22 @@ public class ToolPipelineTests
     }
 
     [Fact]
+    public async Task Media_passes_through_as_content_with_its_own_limit()
+    {
+        var (functions, _, audit) = TestCatalog.Create();
+
+        // 2.000 bytes of image are over MaxResultBytes (1.000) but are media, not JSON.
+        var result = await functions["fake_image"].InvokeAsync(Args(), Ct);
+        var contents = Assert.IsAssignableFrom<IEnumerable<AIContent>>(result);
+        Assert.Equal(2_000, Assert.Single(contents.OfType<DataContent>()).Data.Length);
+        Assert.Equal(2_000, Assert.Single(audit.Records).Result!.Bytes);
+
+        var (limited, _, limitedAudit) = TestCatalog.Create(builder => builder.Options.MaxMediaBytes = 1_000);
+        Assert.Equal(ToolError.ResultTooLarge, ErrorCode(await limited["fake_image"].InvokeAsync(Args(), Ct)));
+        Assert.Equal(AuditOutcome.Error, Assert.Single(limitedAudit.Records).Outcome);
+    }
+
+    [Fact]
     public async Task Without_audit_there_is_no_result()
     {
         var (functions, _, audit) = TestCatalog.Create();

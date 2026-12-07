@@ -264,7 +264,7 @@ public sealed class FilesSkillTests : IDisposable
             .CreateFunctions(() => new InvocationContext("alexander", "test", "none", "c1"))
             .ToDictionary(f => f.Name);
 
-        Assert.Equal(["file_list", "file_list_targets", "file_read", "file_search", "file_tree"], functions.Keys.Order());
+        Assert.Equal(["file_list", "file_list_targets", "file_read", "file_read_pdf", "file_read_sheet", "file_search", "file_tree", "file_view_image"], functions.Keys.Order());
         Assert.All(catalog.Tools, tool => Assert.Equal(ToolEffect.Read, tool.Effect));
 
         var result = (JsonElement)(await functions["file_read"].InvokeAsync(

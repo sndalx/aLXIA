@@ -82,6 +82,26 @@ internal sealed class ToolPipeline(
             throw;
         }
 
+        // Media (an image) goes to the model as content, not as JSON text, with its own size limit.
+        if (ToolMedia.TryGet(result, out var contents))
+        {
+            var (mediaBytes, mediaHash) = ToolMedia.Measure(contents);
+            if (mediaBytes > options.MaxMediaBytes)
+            {
+                await WriteAsync(Finish(baseRecord, started, AuditOutcome.Error, ToolError.ResultTooLarge)).ConfigureAwait(false);
+                return Error(
+                    ToolError.ResultTooLarge,
+                    $"The media has {mediaBytes} bytes and the limit is {options.MaxMediaBytes}.");
+            }
+
+            await WriteAsync(Finish(baseRecord, started, AuditOutcome.Ok, errorCode: null) with
+            {
+                Result = new AuditResultSummary(mediaBytes, contents.Count, Truncated: false, mediaHash),
+            }).ConfigureAwait(false);
+
+            return contents;
+        }
+
         var bytes = JsonSerializer.SerializeToUtf8Bytes(result, ToolJson.Options);
         if (bytes.Length > options.MaxResultBytes)
         {

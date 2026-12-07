@@ -7,7 +7,7 @@ namespace aLX.IA.Files;
 /// Read-only access to files under the allowed roots: list a folder, read a text file and search
 /// text. It does not know about models; the catalog of <c>aLX.IA</c> governs every call.
 /// </summary>
-public sealed class FilesSkill
+public sealed partial class FilesSkill
 {
     private const int BinaryProbeBytes = 4096;
 
@@ -178,7 +178,7 @@ public sealed class FilesSkill
         await using var stream = OpenRead(fullPath);
         if (await IsBinaryAsync(stream, cancellationToken).ConfigureAwait(false))
         {
-            throw new ToolException("binary_file", $"'{path}' is not a text file.");
+            throw new ToolException("binary_file", BinaryMessage(path, await FileFormats.DetectAsync(stream, cancellationToken).ConfigureAwait(false)));
         }
 
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);

@@ -75,6 +75,39 @@ public class McpAdapterTests
         await serverRun.WaitAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
     }
 
+    [Fact]
+    public async Task An_image_over_mcp_arrives_as_an_image_block()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var catalog = new ToolCatalogBuilder { AuditSink = new MemoryAuditSink() }.AddSkill(new FakeSkill()).Build();
+        var context = new InvocationContext("alexander", "mcp", "unknown", "mcp-session");
+        var clientToServer = new Pipe();
+        var serverToClient = new Pipe();
+
+        var options = new McpServerOptions { ToolCollection = [] };
+        foreach (var tool in catalog.CreateMcpTools(() => context))
+        {
+            options.ToolCollection.Add(tool);
+        }
+
+        await using var serverTransport = new StreamServerTransport(clientToServer.Reader.AsStream(), serverToClient.Writer.AsStream());
+        await using var server = McpServer.Create(serverTransport, options);
+        var serverRun = server.RunAsync(ct);
+        await using var client = await McpClient.CreateAsync(
+            new StreamClientTransport(clientToServer.Writer.AsStream(), serverToClient.Reader.AsStream()),
+            cancellationToken: ct);
+
+        var result = await client.CallToolAsync("fake_image", new Dictionary<string, object?>(), cancellationToken: ct);
+
+        var image = Assert.Single(result.Content.OfType<ImageContentBlock>());
+        Assert.Equal("image/png", image.MimeType);
+        Assert.Contains("Una imagen.", Text(result), StringComparison.Ordinal);
+
+        await client.DisposeAsync();
+        await server.DisposeAsync();
+        await serverRun.WaitAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+    }
+
     private static string Text(CallToolResult result) =>
         string.Concat(result.Content.OfType<TextContentBlock>().Select(block => block.Text));
 }

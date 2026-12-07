@@ -17,7 +17,7 @@ public class ToolCatalogBuilderTests
     {
         var catalog = new ToolCatalogBuilder { AuditSink = new MemoryAuditSink() }.AddSkill(new FakeSkill()).Build();
 
-        Assert.Equal(6, catalog.Tools.Count);
+        Assert.Equal(7, catalog.Tools.Count);
         Assert.Equal(ToolEffect.Write, catalog.Tools.Single(t => t.Name == "fake_write").Effect);
         Assert.All(catalog.Tools, tool => Assert.Equal("fake", tool.Skill));
     }
