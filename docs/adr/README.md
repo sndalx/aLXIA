@@ -1,0 +1,27 @@
+# Registro de Decisiones Arquitectónicas (ADR)
+
+> Un **ADR** (Architecture Decision Record) captura una decisión estructural: su **contexto**, la
+> **decisión** tomada, las **alternativas** consideradas y sus **consecuencias**. Es el "porqué"
+> del proyecto, y es **inmutable**: una decisión no se edita, se **supera** con un ADR nuevo.
+
+## Reglas
+
+1. **Numeración correlativa** e inmutable: `ADR-000N-titulo-kebab.md`.
+2. **Un ADR por decisión.** No mezclar.
+3. **No se borran ni reescriben.** Si una decisión cambia, se crea un ADR nuevo que marca al
+   anterior como *Superado por ADR-000M*, y el anterior se marca *Superado*.
+4. **Estados:** `Propuesto` → `Aceptado` → (`Superado` | `Obsoleto`). Mientras un ADR está en
+   `Propuesto` sí se puede corregir; deja de editarse al pasar a `Aceptado`.
+5. Toda dependencia estructural nueva (un paquete de terceros en el núcleo, una habilidad nueva,
+   un cambio en el modelo de permisos) **requiere** un ADR.
+
+Plantilla: [PLANTILLA_ADR.md](./PLANTILLA_ADR.md).
+
+## Índice
+
+| ADR | Decisión | Estado |
+|-----|----------|--------|
+| [0001](./ADR-0001-nombre-y-namespaces.md) | Nombre de producto aLXIACore, raíz `aLX.IACore`, código en inglés y vocabulario habilidad/herramienta | Propuesto |
+| [0002](./ADR-0002-frontera-entre-nucleo-e-ia.md) | El núcleo depende de las abstracciones de Microsoft.Extensions.AI, y de ningún proveedor ni protocolo | Propuesto |
+| [0003](./ADR-0003-modelo-de-seguridad-y-permisos.md) | Denegar por defecto, solo lectura impuesta en el recurso, destinos con alias y auditoría | Propuesto |
+| [0004](./ADR-0004-alcance-de-la-v1.md) | Alcance de la v1 y lo que no se reimplementa | Propuesto |
