@@ -233,7 +233,7 @@ public sealed partial class FilesSkill
     }
 
     [Tool("file_search", ToolEffect.Read)]
-    [Description("Busca un texto literal (sin distinguir mayúsculas) en los ficheros de texto de una carpeta de un destino y de sus subcarpetas.")]
+    [Description("Busca un texto literal (sin distinguir mayúsculas) en una carpeta de un destino y sus subcarpetas: en los ficheros de texto y dentro de PDF, Excel y Word. Cada coincidencia trae dónde está: 'line' en un fichero de texto, 'page' en un PDF, 'cell' en un Excel o 'block' en un Word (el número que usa file_read_word). 'filesSkipped' cuenta los ficheros que no se pudieron buscar (demasiado grandes, protegidos o dañados).")]
     public async Task<FileSearchResult> SearchAsync(
         [Description("Alias del destino.")] string target,
         [Description("Texto a buscar, literal.")] string text,
@@ -255,7 +255,9 @@ public sealed partial class FilesSkill
         }
 
         var matches = new List<FileMatch>();
+        var filesOpened = 0;
         var filesSearched = 0;
+        var filesSkipped = 0;
         var truncated = false;
         var pending = new Stack<DirectoryInfo>();
         pending.Push(start);
@@ -282,32 +284,58 @@ public sealed partial class FilesSkill
 
             foreach (var file in entries.OfType<FileInfo>().OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
             {
-                if (!System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(filePattern, file.Name, ignoreCase: true)
-                    || file.Length > _options.MaxSearchedFileBytes)
+                if (!System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(filePattern, file.Name, ignoreCase: true))
                 {
                     continue;
                 }
 
-                if (filesSearched == _options.MaxSearchedFiles)
+                if (filesOpened == _options.MaxSearchedFiles)
                 {
                     truncated = true;
                     break;
                 }
 
-                filesSearched++;
-                if (!await SearchFileAsync(root, file, text, matches, cancellationToken).ConfigureAwait(false))
+                filesOpened++;
+                var outcome = await SearchFileAsync(root, file, text, matches, cancellationToken).ConfigureAwait(false);
+                switch (outcome)
                 {
-                    truncated = true;
+                    case SearchOutcome.Searched:
+                        filesSearched++;
+                        break;
+                    case SearchOutcome.Skipped:
+                        filesSkipped++;
+                        break;
+                    case SearchOutcome.MatchLimit:
+                        filesSearched++;
+                        truncated = true;
+                        break;
+                }
+
+                if (truncated)
+                {
                     break;
                 }
             }
         }
 
-        return new FileSearchResult(target, root.Display(start.FullName), matches, filesSearched, truncated);
+        return new FileSearchResult(target, root.Display(start.FullName), matches, filesSearched, filesSkipped, truncated);
     }
 
-    /// <summary>Adds the matches of one file. Returns false when the match limit was reached.</summary>
-    private async Task<bool> SearchFileAsync(
+    private enum SearchOutcome
+    {
+        /// <summary>A file with no text to search, such as an image.</summary>
+        NoText,
+        Searched,
+
+        /// <summary>A file that may hold text but was not searched: too large, protected or unreadable.</summary>
+        Skipped,
+
+        /// <summary>The match limit was reached in this file.</summary>
+        MatchLimit,
+    }
+
+    /// <summary>Adds the matches of one file: a text file by lines, a document by page, cell or block.</summary>
+    private async Task<SearchOutcome> SearchFileAsync(
         FileRoot root,
         FileInfo file,
         string text,
@@ -317,37 +345,77 @@ public sealed partial class FilesSkill
         try
         {
             await using var stream = OpenRead(file.FullName);
-            if (await IsBinaryAsync(stream, cancellationToken).ConfigureAwait(false))
+            var display = root.Display(file.FullName);
+
+            // The format comes first: a PDF can look like text to the binary probe.
+            var format = await FileFormats.DetectAsync(stream, cancellationToken).ConfigureAwait(false);
+            if (format is FileFormat.Pdf or FileFormat.Spreadsheet or FileFormat.WordDocument)
             {
-                return true;
+                if (file.Length > _options.MaxSearchedDocumentBytes)
+                {
+                    return SearchOutcome.Skipped;
+                }
+
+                foreach (var (where, content) in DocumentText(format, stream, display, cancellationToken))
+                {
+                    if (!TryAddMatch(matches, where, content, text))
+                    {
+                        return SearchOutcome.MatchLimit;
+                    }
+                }
+
+                return SearchOutcome.Searched;
+            }
+
+            if (format != FileFormat.Unknown || await IsBinaryAsync(stream, cancellationToken).ConfigureAwait(false))
+            {
+                return SearchOutcome.NoText;
+            }
+
+            if (file.Length > _options.MaxSearchedFileBytes)
+            {
+                return SearchOutcome.Skipped;
             }
 
             using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-            var display = root.Display(file.FullName);
             var lineNumber = 0;
 
             while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
             {
                 lineNumber++;
-                var index = line.IndexOf(text, StringComparison.OrdinalIgnoreCase);
-                if (index < 0)
+                if (!TryAddMatch(matches, new FileMatch(display, "", Line: lineNumber), line, text))
                 {
-                    continue;
+                    return SearchOutcome.MatchLimit;
                 }
-
-                if (matches.Count == _options.MaxMatches)
-                {
-                    return false;
-                }
-
-                matches.Add(new FileMatch(display, lineNumber, Excerpt(line, index, text.Length)));
             }
+
+            return SearchOutcome.Searched;
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // A file that cannot be opened is skipped; the search goes on.
+            // A file that cannot be opened or parsed (locked, protected, damaged) is counted and skipped;
+            // the search goes on.
+            return SearchOutcome.Skipped;
+        }
+    }
+
+    /// <summary>Adds a match if <paramref name="content"/> has the text. Returns false when the match limit was reached.</summary>
+    private bool TryAddMatch(List<FileMatch> matches, FileMatch where, string content, string text)
+    {
+        var index = content.IndexOf(text, StringComparison.OrdinalIgnoreCase);
+        if (index < 0)
+        {
+            return true;
         }
 
+        if (matches.Count == _options.MaxMatches)
+        {
+            return false;
+        }
+
+        // A document block can span lines; the excerpt is one line.
+        var flat = content.Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' ');
+        matches.Add(where with { Text = Excerpt(flat, index, text.Length) });
         return true;
     }
 

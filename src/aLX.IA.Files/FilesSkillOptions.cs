@@ -60,6 +60,9 @@ public sealed class FilesSkillOptions
     /// <summary>Most rows one <c>file_read_sheet</c> call returns.</summary>
     public int MaxSheetRows { get; set; } = 500;
 
+    /// <summary>Most blocks (paragraphs and table rows) one <c>file_read_word</c> call returns.</summary>
+    public int MaxWordBlocks { get; set; } = 500;
+
     /// <summary>
     /// Largest image <c>file_view_image</c> sends to the model. The default follows the per-image
     /// limit of the Claude API.
@@ -75,8 +78,14 @@ public sealed class FilesSkillOptions
     /// <summary>Most files one <c>file_search</c> call opens.</summary>
     public int MaxSearchedFiles { get; set; } = 2_000;
 
-    /// <summary>Files bigger than this are skipped by <c>file_search</c>.</summary>
+    /// <summary>Text files bigger than this are skipped by <c>file_search</c>.</summary>
     public long MaxSearchedFileBytes { get; set; } = 2 * 1024 * 1024;
+
+    /// <summary>
+    /// PDF, spreadsheets and Word documents bigger than this are skipped by <c>file_search</c>.
+    /// Higher than the text limit because most of a document's bytes are not text.
+    /// </summary>
+    public long MaxSearchedDocumentBytes { get; set; } = 20 * 1024 * 1024;
 
     /// <summary>Longest line fragment returned for a match.</summary>
     public int MaxMatchLineLength { get; set; } = 240;

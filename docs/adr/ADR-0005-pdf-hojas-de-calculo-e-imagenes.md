@@ -1,6 +1,6 @@
 # ADR-0005 — La habilidad de ficheros lee PDF, hojas de cálculo e imágenes
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado
 - **Fecha:** 2026-12-07
 - **Decisores:** Alexander
 

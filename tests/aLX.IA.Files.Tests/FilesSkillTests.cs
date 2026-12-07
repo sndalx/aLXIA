@@ -153,7 +153,7 @@ public sealed class FilesSkillTests : IDisposable
 
         Assert.Equal(
             [("bin/salida.txt", 1), ("docs/sub/notas.txt", 2), ("docs/sub/otras.md", 1)],
-            result.Matches.Select(m => (m.Path, m.Line)));
+            result.Matches.Select(m => (m.Path, m.Line ?? 0)));
         Assert.Equal("La BOMBA-12 vibra", result.Matches[1].Text);
         Assert.False(result.Truncated);
     }
@@ -264,7 +264,7 @@ public sealed class FilesSkillTests : IDisposable
             .CreateFunctions(() => new InvocationContext("alexander", "test", "none", "c1"))
             .ToDictionary(f => f.Name);
 
-        Assert.Equal(["file_list", "file_list_targets", "file_read", "file_read_pdf", "file_read_sheet", "file_search", "file_tree", "file_view_image"], functions.Keys.Order());
+        Assert.Equal(["file_list", "file_list_targets", "file_read", "file_read_pdf", "file_read_sheet", "file_read_word", "file_search", "file_tree", "file_view_image"], functions.Keys.Order());
         Assert.All(catalog.Tools, tool => Assert.Equal(ToolEffect.Read, tool.Effect));
 
         var result = (JsonElement)(await functions["file_read"].InvokeAsync(

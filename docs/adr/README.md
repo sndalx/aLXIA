@@ -25,4 +25,5 @@ Plantilla: [PLANTILLA_ADR.md](./PLANTILLA_ADR.md).
 | [0002](./ADR-0002-frontera-entre-nucleo-e-ia.md) | El núcleo depende de las abstracciones de Microsoft.Extensions.AI, y de ningún proveedor ni protocolo | Aceptado |
 | [0003](./ADR-0003-modelo-de-seguridad-y-permisos.md) | Denegar por defecto, solo lectura impuesta en el recurso, destinos con alias y auditoría | Aceptado |
 | [0004](./ADR-0004-alcance-de-la-v1.md) | Alcance de la v1 y lo que no se reimplementa | Aceptado |
-| [0005](./ADR-0005-pdf-hojas-de-calculo-e-imagenes.md) | La habilidad de ficheros lee PDF, hojas de cálculo e imágenes | Propuesto |
+| [0005](./ADR-0005-pdf-hojas-de-calculo-e-imagenes.md) | La habilidad de ficheros lee PDF, hojas de cálculo e imágenes | Aceptado |
+| [0006](./ADR-0006-word-y-busqueda-en-documentos.md) | La habilidad de ficheros lee Word y busca dentro de PDF, Excel y Word | Propuesto |

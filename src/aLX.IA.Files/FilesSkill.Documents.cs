@@ -9,7 +9,7 @@ using UglyToad.PdfPig.Exceptions;
 
 namespace aLX.IA.Files;
 
-/// <summary>Reading PDF documents, spreadsheets and images.</summary>
+/// <summary>Reading PDF documents, spreadsheets and images, and the text of documents for the search.</summary>
 public sealed partial class FilesSkill
 {
     static FilesSkill()
@@ -295,10 +295,81 @@ public sealed partial class FilesSkill
         FileFormat.Spreadsheet => $"'{path}' is a spreadsheet: use file_read_sheet.",
         FileFormat.Png or FileFormat.Jpeg or FileFormat.Gif or FileFormat.Webp => $"'{path}' is an image: use file_view_image.",
         FileFormat.OtherImage => $"'{path}' is an image in a format the models do not accept (only PNG, JPEG, GIF and WebP).",
-        FileFormat.WordDocument => $"'{path}' is a Word document, which no tool reads yet.",
+        FileFormat.WordDocument => $"'{path}' is a Word document: use file_read_word.",
         _ when isText => $"'{path}' is a text file: use file_read.",
         _ => $"'{path}' is a binary file in a format no tool reads.",
     };
+
+    /// <summary>
+    /// The searchable text of a document, piece by piece, with where each piece is: the lines of
+    /// each PDF page, each non-empty spreadsheet cell, or each Word block. Errors (a protected or
+    /// damaged file) surface while enumerating.
+    /// </summary>
+    private static IEnumerable<(FileMatch Where, string Text)> DocumentText(
+        FileFormat format,
+        Stream stream,
+        string display,
+        CancellationToken cancellationToken) => format switch
+        {
+            FileFormat.Pdf => PdfText(stream, display, cancellationToken),
+            FileFormat.Spreadsheet => SpreadsheetText(stream, display, cancellationToken),
+            FileFormat.WordDocument => ReadWordBlocks(stream, display, cancellationToken)
+                .Select(block => (new FileMatch(display, "", Block: block.Block), block.Text)),
+            _ => [],
+        };
+
+    private static IEnumerable<(FileMatch Where, string Text)> PdfText(Stream stream, string display, CancellationToken cancellationToken)
+    {
+        using var document = PdfDocument.Open(stream, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
+        for (var number = 1; number <= document.NumberOfPages; number++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var where = new FileMatch(display, "", Page: number);
+            foreach (var line in ContentOrderTextExtractor.GetText(document.GetPage(number)).Split('\n'))
+            {
+                yield return (where, line);
+            }
+        }
+    }
+
+    private static IEnumerable<(FileMatch Where, string Text)> SpreadsheetText(Stream stream, string display, CancellationToken cancellationToken)
+    {
+        using var reader = ExcelReaderFactory.CreateReader(stream);
+        do
+        {
+            var row = 0;
+            while (reader.Read())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                row++;
+                for (var column = 0; column < reader.FieldCount; column++)
+                {
+                    var value = FormatCell(reader.GetValue(column));
+                    if (value.Length > 0)
+                    {
+                        yield return (new FileMatch(display, "", Cell: CellName(reader.Name, column, row)), value);
+                    }
+                }
+            }
+        }
+        while (reader.NextResult());
+    }
+
+    /// <summary>A cell reference as Excel writes it: <c>Hoja1!B12</c>, or <c>'Mi hoja'!B12</c>.</summary>
+    internal static string CellName(string sheet, int column, int row)
+    {
+        var letters = "";
+        for (var n = column + 1; n > 0; n = (n - 1) / 26)
+        {
+            letters = (char)('A' + ((n - 1) % 26)) + letters;
+        }
+
+        var plain = sheet.Length > 0 && !char.IsDigit(sheet[0]) && sheet.All(c => char.IsLetterOrDigit(c) || c == '_');
+        var name = plain ? sheet : $"'{sheet.Replace("'", "''", StringComparison.Ordinal)}'";
+        return $"{name}!{letters}{row}";
+    }
 
     private static string FormatCell(object? value) => value switch
     {

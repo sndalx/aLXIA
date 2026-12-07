@@ -54,15 +54,30 @@ public sealed record FileTree(
     public int? ItemCount => FileCount;
 }
 
-public sealed record FileMatch(string Path, int Line, string Text);
+/// <summary>One match. Only the field that locates it in that kind of file has a value.</summary>
+/// <param name="Line">Line of a text file, starting at 1.</param>
+/// <param name="Page">Page of a PDF, starting at 1.</param>
+/// <param name="Cell">Cell of a spreadsheet, such as <c>Hoja1!B12</c>.</param>
+/// <param name="Block">Block of a Word document, numbered as <c>file_read_word</c> numbers them.</param>
+public sealed record FileMatch(
+    string Path,
+    string Text,
+    int? Line = null,
+    int? Page = null,
+    string? Cell = null,
+    int? Block = null);
 
-/// <param name="FilesSearched">Number of files opened.</param>
+/// <param name="FilesSearched">Files whose text was searched: text files, PDF, spreadsheets and Word documents.</param>
+/// <param name="FilesSkipped">
+/// Files that may hold text but were not searched: too large, password protected or unreadable.
+/// </param>
 /// <param name="Truncated">True when a limit stopped the search before it covered everything.</param>
 public sealed record FileSearchResult(
     string Target,
     string Path,
     IReadOnlyList<FileMatch> Matches,
     int FilesSearched,
+    int FilesSkipped,
     bool Truncated) : IBoundedResult
 {
     public int? ItemCount => Matches.Count;
@@ -106,4 +121,22 @@ public sealed record SpreadsheetContent(
     int? NextRow) : IBoundedResult
 {
     public int? ItemCount => Rows.Count;
+}
+
+/// <param name="Block">Block number, starting at 1. Empty paragraphs are not counted.</param>
+/// <param name="Kind"><c>paragraph</c>, <c>list_item</c> or <c>table_row</c> (cells separated by <c> | </c>).</param>
+/// <param name="Style">Paragraph style name, such as <c>heading 1</c>; null for the default style.</param>
+public sealed record WordBlock(int Block, string Kind, string Text, string? Style);
+
+/// <param name="BlockCount">Blocks in the document.</param>
+/// <param name="NextBlock">Block to ask for to keep reading, when the blocks were cut.</param>
+public sealed record WordContent(
+    string Target,
+    string Path,
+    int BlockCount,
+    IReadOnlyList<WordBlock> Blocks,
+    bool Truncated,
+    int? NextBlock) : IBoundedResult
+{
+    public int? ItemCount => Blocks.Count;
 }
